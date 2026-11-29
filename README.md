@@ -4,7 +4,7 @@
 
 Connect an existing Codex chat to a group member and that agent picks up with its original history, project context, and session settings. Give members work with `@` mentions, let them collaborate in one group chat, and return to the original Codex chat to continue the work.
 
-**[Download the macOS preview](https://github.com/wwa821/rallumi/releases/tag/v0.3.0)** · [How it works](#how-it-works) · [Installation](#install-on-macos)
+**[Download the macOS preview](https://github.com/wwa821/rallumi/releases/tag/v0.3.0)** · [How it works](#how-it-works) · [Agent organization](#design-your-agent-reporting-structure) · [Installation](#install-on-macos)
 
 ![Rallumi group chat with a linked Codex conversation, two specialist replies, and a coordinator’s release brief with a PDF and contributor labels](docs/images/group-chat.png)
 
@@ -13,7 +13,7 @@ Connect an existing Codex chat to a group member and that agent picks up with it
 ## How it works
 
 - **Use the Codex chats you already have.** Assign a chat to each member, or create a new Codex chat for a new role. A linked member’s turns are written back to its original Codex chat.
-- **Put specialists in one room.** Address one member, several members, or the whole group. Draw reporting lines in the organization chart so a coordinator can delegate to the right specialists. See who contributed to the final reply.
+- **Put specialists in one room.** Address one member, several members, or the whole group. See who contributed to the final reply.
 - **Work from the Codex sidebar.** Review replies, quotes, tables, code, and file outputs in one place. Rallumi uses your signed-in Codex account and stores its group settings and transcript locally on your Mac.
 
 <details>
@@ -24,6 +24,14 @@ Open **Members → Add member → Use existing Codex conversation** and select t
 ![Rallumi’s conversation picker showing a sample project and the Codex conversation to link](docs/images/existing-codex-chat.png)
 
 </details>
+
+## Design your agent reporting structure
+
+Build a custom agent hierarchy in the **Organization chart**. Drag an arrow from one agent to another to set who reports to whom. You can give a coordinator several direct reports and give those leads their own specialists. A coordinator can delegate within that structure, and you can still contact any member directly with `@`.
+
+![Rallumi’s editable agent organization chart. Coordinator manages Research Lead and Review Lead, who each have their own specialist.](docs/images/organization.png)
+
+*Sample team with two reporting branches and three levels.*
 
 ## Install on macOS
 
