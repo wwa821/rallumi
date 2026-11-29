@@ -27,7 +27,7 @@
     finish(data);
   });
   const ready=call('ui/initialize',{
-    protocolVersion:'2026-01-26',appInfo:{name:'Rallumi',version:'0.3.2'},appCapabilities:{}
+    protocolVersion:'2026-01-26',appInfo:{name:'Rallumi',version:'0.3.4'},appCapabilities:{}
   },5000).then(()=>send({method:'ui/notifications/initialized'}));
   void ready.catch(()=>{});
   function encode(blob) {

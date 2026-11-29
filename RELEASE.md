@@ -1,19 +1,19 @@
-# Rallumi v0.2.0
+# Rallumi v0.3.0 · macOS Preview
 
-This macOS preview makes group conversations easier to start, follow, and stop inside Codex.
+Rallumi brings the Codex chats you already use into a group where agents can work together. Open it from the Codex sidebar and continue the original conversations as your agents work.
 
-- **Quote a message.** Click the reply arrow to quote it. Quoting an agent replies to that agent by default. Use @ to choose a different recipient or address everyone.
-- **End a discussion and move on.** End the current discussion to clear queued work, interrupt active replies, and return to the composer.
-- **Send messages with immediate feedback.** A pending bubble appears while the message is being sent. Failed sends keep the draft. Agent avatars show a moving outline while they work.
-- **Type and find people more easily.** Pinyin composition takes priority over send shortcuts and mention suggestions. Typing after @ filters members, including with a full-width ＠.
-- **Send less group history.** Rallumi avoids repeating the current prompt in the extra group context and prioritizes recent, relevant messages. This uses local rules.
-- **Start with a clearer guide.** The in-app guide can insert an editable example, explains who receives a message, and shows how to connect an existing Codex conversation.
-- **Run the service when needed.** The Codex plugin starts the local service when it connects. The service it starts exits with the plugin. Upgrading removes the login item used by the previous preview.
+## What’s new
+
+- **A redesigned group sidebar.** Switch groups from the full list or a compact avatar rail. Rallumi also has a new icon and wordmark.
+- **A clearer team view.** Select a member in the organization chart to see their responsibilities and reporting lines. Drag connectors to edit relationships, or open the member list when needed.
+- **Member settings in one place.** Profile, communication style, Codex conversation, and runtime preferences each have a dedicated tab and save area.
+- **Cleaner Codex replies.** Long replies, quoted text, code, tables, and file references have clearer formatting. Open local PDF and TeX outputs on macOS or copy the file path.
+- **More reliable Chinese input.** Confirming a Pinyin candidate is kept separate from sending the message or picking an @ mention.
+
+**Known issue on macOS:** Pinyin can enter plain letters after returning from the main Codex view. Copy any unsent draft, then refresh the Rallumi panel. The in-app Quick start covers this workaround in English and Simplified Chinese.
 
 ## Install or upgrade
 
-Download and unzip **Rallumi-Preview-macOS.zip**, then run **Install Rallumi.command**. Quit and reopen Codex if it was open during the upgrade. Select **Rallumi** in the Codex sidebar.
+Download and unzip **Rallumi-Preview-macOS.zip**, then run **Install Rallumi.command**. Quit and reopen Codex if it was open, then select **Rallumi** in the sidebar.
 
-The installer reuses your existing local Rallumi data. New installations start with a sample group on the user's Mac. English is the default, with Simplified Chinese available from the sidebar.
-
-Rallumi is available under the [PolyForm Noncommercial License 1.0.0](https://github.com/wwa821/rallumi/blob/main/LICENSE).
+The installer reuses your existing local data. New installations open a sample starter group. Rallumi is available for personal, noncommercial use under the [PolyForm Noncommercial License 1.0.0](https://github.com/wwa821/rallumi/blob/v0.3.0/LICENSE).

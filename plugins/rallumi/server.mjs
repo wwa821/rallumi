@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 
 const origin='http://127.0.0.1:4321';
 const tokenFile=process.env.RALLUMI_TOKEN_FILE;
-const resourceUri='ui://rallumi/preview-v4';
+const resourceUri='ui://rallumi/preview-v5';
 const mimeType='text/html;profile=mcp-app';
 const resource={uri:resourceUri,name:'Rallumi',mimeType};
 const icon={
@@ -42,7 +42,7 @@ const writes=new Set([
   'preferences','groups','group/restore','group/archive','group/rename','group/avatar','group/visibility',
   'member','member/remove','member/location','member/rename','member/profile','member/settings','member/conversation',
   'organization','retry','approval','task/save','message','message/remove','pause',
-  'native-queue/cancel','native-queue/stop-sync','attachment'
+  'native-queue/cancel','native-queue/stop-sync','attachment','file/open'
 ]);
 
 let service, starting, closing=false;
@@ -124,7 +124,7 @@ async function handle(method,params={}) {
         protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params.protocolVersion)
           ? params.protocolVersion : '2025-11-25',
         capabilities:{tools:{},resources:{}},
-        serverInfo:{name:'rallumi',version:'0.3.3',icons:[icon]}
+        serverInfo:{name:'rallumi',version:'0.3.4',icons:[icon]}
       };
     case 'ping': return {};
     case 'tools/list': return {tools:[tool,bridge]};
@@ -135,7 +135,7 @@ async function handle(method,params={}) {
     case 'resources/list': return {resources:[resource]};
     case 'resources/templates/list': return {resourceTemplates:[]};
     case 'resources/read':
-      if (![resourceUri,'ui://rallumi/preview-v3','ui://rallumi/chat-v2','ui://rallumi/home'].includes(params.uri)) {
+      if (![resourceUri,'ui://rallumi/preview-v4','ui://rallumi/preview-v3','ui://rallumi/chat-v2','ui://rallumi/home'].includes(params.uri)) {
         throw rpcError(-32002,'Resource not found');
       }
       return {contents:[{

@@ -1,6 +1,6 @@
 import { t, diagnostic, language, setLanguage } from './i18n.js';
-import { copyText, flashButtonLabel, markdownBody } from './markdown.js?v=group-management';
-import { mountOrganization } from './organization.js?v=layered-layout';
+import { copyText, flashButtonLabel, markdownBody } from './markdown.js?v=open-output';
+import { mountOrganization } from './organization.js?v=member-roster-selection';
 import { everyoneMention, searchRank } from './mentions.js';
 const $=id=>document.getElementById(id);
 const productName=$('product-name').textContent;
@@ -27,7 +27,7 @@ function updateLanguage(value) {
   messageClock = new Intl.DateTimeFormat(language,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   messageDate = new Intl.DateTimeFormat(language,{year:'numeric',month:'long',day:'numeric',weekday:'long'});
   $('app-language').value=language;
-  setSidebarCollapsed($('group-sidebar').hidden);
+  setSidebarCollapsed(sidebarCollapsed());
   groupKey=memberKey=appearanceKey='';
   taskViewKey=undefined;
   setNewMessageCount(newMessageCount);
@@ -48,13 +48,15 @@ function showAttachment(image,address) {
   if (!transport) { image.src=address; return; }
   transport.attachment(address).then(url=>{ image.src=url; }).catch(()=>image.remove());
 }
-const organization = mountOrganization(api, memberTint);
+const organization = mountOrganization(api, {memberTint, avatar, openSettings});
 function fail(e){$('error').textContent=diagnostic(e.message);}
+function sidebarCollapsed() {
+  return $('app-layout').classList.contains('sidebar-collapsed');
+}
 function setSidebarCollapsed(collapsed) {
   const toggle=$('sidebar-toggle');
   const label=collapsed ? t('展开群聊列表') : t('收起群聊列表');
   $('app-layout').classList.toggle('sidebar-collapsed',collapsed);
-  $('group-sidebar').hidden=collapsed;
   toggle.setAttribute('aria-expanded',String(!collapsed));
   toggle.setAttribute('aria-label',label);
   toggle.title=label;
@@ -64,7 +66,8 @@ try {
   setSidebarCollapsed(saved===null ? matchMedia('(max-width:480px)').matches : saved==='collapsed');
 } catch { setSidebarCollapsed(matchMedia('(max-width:480px)').matches); }
 $('sidebar-toggle').onclick=()=>{
-  const collapsed=!$('group-sidebar').hidden;
+  const collapsed=!sidebarCollapsed();
+  closeGroupMenu();
   setSidebarCollapsed(collapsed);
   try { localStorage.setItem('agent-room-sidebar',collapsed ? 'collapsed' : 'expanded'); } catch {}
 };
@@ -80,6 +83,8 @@ function avatarSymbol(symbol) {
 }
 function groupAvatar(group) {
   const node=el('span','group-avatar');
+  const tones=['violet','teal','amber','rose','blue','olive'];
+  if (Number.isInteger(group.id) && group.id>0) node.dataset.tone=tones[(group.id-1)%tones.length];
   node.append(avatarSymbol('group'));
   node.setAttribute('aria-hidden','true');
   if (group.avatarId) {
@@ -93,6 +98,7 @@ function groupAvatar(group) {
 }
 let mentionOptions=[], mentionIndex=0, mentionRange=null, avatarClickTimer;
 let composingMessage=false;
+let compositionEndedAt=-Infinity;
 function messageMentions(text) {
   return [...text.matchAll(/[@＠]([\p{L}\p{N}_-]+)/gu)].map(match=>match[1]);
 }
@@ -267,7 +273,8 @@ function row(name,text,note,attachments = [],skill,contributors=[]){
   if(name==='系统')return el('p','system',diagnostic(text));
   const line=el('div',name==='你'?'msg msg-self':'msg msg-agent c'+memberColor(name)), a=el('article'), head=el('div','meta',name==='你' ? t('你') : name);
   if (name!=='你') memberTint(line,name);
-  const body=name==='你' ? el('div','body',text) : markdownBody(text);
+  const messageRoom=roomId;
+  const body=name==='你' ? el('div','body',text) : markdownBody(text,path=>api('file/open',{path},messageRoom));
   head.append(el('small','',note));
   a.append(head,body);
   if (attachments.length) {
@@ -379,6 +386,7 @@ function visibleMessage(snapshot,message) {
   return snapshot.showAgentInteractions!==false || !(message.interaction || message.kind==='question');
 }
 function render(s){
+  const previousRoomId=state?.roomId;
   if (!savingLanguage && s.language && s.language!==language) updateLanguage(s.language);
   state=s;
   renderReplyDraft();
@@ -397,29 +405,30 @@ function render(s){
   $('roomname').textContent = groupName;
   $('room-member-count').textContent = currentGroup ? '('+s.members.length+')' : '';
   document.title = currentGroup ? groupName + ' · ' + productName : productName;
-  const nextGroupKey = JSON.stringify([s.roomId,s.groups,s.archivedGroups]);
-  if (groupKey !== nextGroupKey) {
+  const nextGroupKey = JSON.stringify([s.groups,s.archivedGroups]);
+  const groupListChanged=groupKey!==nextGroupKey;
+  if (groupListChanged) {
     groupKey = nextGroupKey;
     closeGroupMenu();
     renderArchivedGroups();
-    $('room-avatar').hidden=!currentGroup;
-    if (currentGroup) $('room-avatar').replaceChildren(groupAvatar(currentGroup));
     $('groups').replaceChildren(...s.groups.map(group=>{
       const button = el('button','group-link');
-      button.append(groupAvatar(group),el('span','group-link-name',group.name));
+      const label=el('span','group-link-name',group.name);
+      button.title=group.name;
+      button.setAttribute('aria-label',group.name);
+      button.dataset.groupId=group.id;
+      button.append(groupAvatar(group),label);
       button.type = 'button';
-      if (group.id === s.roomId) button.setAttribute('aria-current','page');
       button.onclick = () => {
-        if (matchMedia('(max-width:480px)').matches) {
-          setSidebarCollapsed(true);
-          try { localStorage.setItem('agent-room-sidebar','collapsed'); } catch {}
-        }
+        if (matchMedia('(max-width:480px)').matches) setSidebarCollapsed(true);
         if (group.id !== roomId) openGroup(group.id);
       };
       const item=el('div','group-entry');
       const more=el('button','group-more','⋯');
       more.type='button';
       more.setAttribute('aria-label',t('{0}的群聊操作',group.name));
+      more.setAttribute('aria-controls','group-menu');
+      more.setAttribute('aria-expanded','false');
       more.onclick=()=>showGroupMenu(group,more);
       item.oncontextmenu=event=>{
         event.preventDefault();
@@ -429,15 +438,25 @@ function render(s){
       return item;
     }));
   }
+  if (groupListChanged || previousRoomId!==s.roomId) {
+    $('room-avatar').hidden=!currentGroup;
+    if (currentGroup) $('room-avatar').replaceChildren(groupAvatar(currentGroup));
+    for (const button of $('groups').querySelectorAll('.group-link')) {
+      if (Number(button.dataset.groupId)===s.roomId) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    }
+  }
   $('open-organization').title = t('群成员（{0}）',s.members.length);
   $('emptyhint').textContent = !s.roomId ? '从左侧新建群聊，或恢复已归档的群聊。' : s.members.length ? t('向全体提问，或在群成员里点名。') : t('先在群成员里添加你的协作伙伴。');
   $('status').textContent=s.paused ? t('已暂停') : '';
   $('pause').textContent=s.paused?t('继续讨论'):t('暂停讨论');
-  const key=JSON.stringify(s.members.map(m=>[m.name,m.role,m.color,m.avatarId,m.colorHex]));
+  const key=JSON.stringify([language,s.roomId,s.members.map(m=>[m.id,m.name,m.role,m.color,m.avatarId,m.colorHex])]);
   if(key!==memberKey){
     memberKey=key;$('members').replaceChildren(...s.members.map(m=>{
-      const b=el('button','member');b.type='button';b.title=t('点名 @{0}',m.name);
-      const info=el('span','',m.name);info.append(el('small','',m.role));b.append(info);b.onclick=()=>{ $('organization').close(); mention(m.name); };
+      const b=el('button','member');b.type='button';
+      b.dataset.orgMember=m.id;
+      b.setAttribute('aria-pressed',String(organization.isSelected(m.id)));
+      const info=el('span','',m.name);info.append(el('small','',m.role));b.append(info);b.onclick=()=>organization.selectMember(m.id);
       const remove = el('button','remove-member',t('移除'));
       remove.type = 'button';
       remove.setAttribute('aria-label',t('移除成员 {0}',m.name));
@@ -448,7 +467,19 @@ function render(s){
         catch(error) { $('member-management-error').textContent=diagnostic(error.message); }
       };
       const item = el('div','member-row');
-      item.append(settingsAvatar(m.name),b,remove);
+      const actions=el('details','member-row-actions');
+      const menu=el('summary','', '⋯');
+      menu.setAttribute('aria-label',t('{0}的成员操作',m.name));
+      const settings=el('button','',t('成员设置'));
+      settings.type='button';
+      settings.onclick=()=>{ actions.open=false; void openSettings(m.name); };
+      const commands=el('div','member-row-menu');
+      const mentionMember=el('button','',t('点名 @{0}',m.name));
+      mentionMember.type='button';
+      mentionMember.onclick=()=>{ actions.open=false; $('organization').close(); mention(m.name); };
+      commands.append(settings,mentionMember,remove);
+      actions.append(menu,commands);
+      item.append(settingsAvatar(m.name),b,actions);
       return item;
     }));
   }
@@ -901,12 +932,15 @@ function openGroup(id, {openMembers=false}={}) {
 }
 function closeGroupMenu(restoreFocus=false) {
   $('group-menu').hidden=true;
+  groupMenuTarget?.trigger.setAttribute('aria-expanded','false');
   if (restoreFocus) groupMenuTarget?.trigger.focus();
   groupMenuTarget=null;
 }
 function showGroupMenu(group,trigger,event) {
   const menu=$('group-menu');
+  closeGroupMenu();
   groupMenuTarget={group,trigger};
+  trigger.setAttribute('aria-expanded','true');
   menu.hidden=false;
   const bounds=trigger.getBoundingClientRect();
   const x=event?.clientX || bounds.left;
@@ -1201,14 +1235,36 @@ function renderEfforts(value) {
   $('effort').disabled = !model;
 }
 $('model').onchange = () => renderEfforts();
+function selectMemberSettings(tab) {
+  const dialog = $('settings');
+  for (const button of dialog.querySelectorAll('[data-member-tab]')) {
+    if (button.dataset.memberTab === tab) button.setAttribute('aria-current','true');
+    else button.removeAttribute('aria-current');
+  }
+  for (const panel of dialog.querySelectorAll('[data-member-panel]')) {
+    panel.hidden = panel.dataset.memberPanel !== tab;
+  }
+  for (const footer of dialog.querySelectorAll('[data-member-footer]')) {
+    footer.hidden = footer.dataset.memberFooter !== tab;
+  }
+  dialog.querySelector('.settings-scroll').scrollTop = 0;
+}
+for (const button of $('settings').querySelectorAll('[data-member-tab]')) {
+  button.onclick = () => selectMemberSettings(button.dataset.memberTab);
+}
 async function openSettings(name) {
   const member = state?.members.find(member => member.name === name);
   if (!member) { fail(Error(t('该成员已不在群内'))); return; }
   const request = ++settingsRequest;
   settingsMember = {id:member.id,name,room:roomId,threadId:member.thread || null};
-  $('settings-title').textContent = t('{0} · 成员设置',name);
+  $('settings-title').textContent = name;
+  $('back-settings').hidden = !$('organization').open;
   $('rename-name').value = name;
-  $('rename-status').textContent = '';
+  stagedMemberThread=null;
+  $('save-member-session').disabled=true;
+  $('member-more-colors').open=false;
+  $('member-location-options').open=false;
+  $('settings').querySelector('.plugin-settings').open=false;
   profileDraft={name,room:roomId,avatarId:member.avatarId || null,colorHex:member.colorHex || null};
   $('profile-avatar-status').textContent='';
   $('pick-avatar').disabled=false;
@@ -1220,8 +1276,8 @@ async function openSettings(name) {
   $('profile-color').value=profileDraft.colorHex || '';
   renderProfileColorOptions();
   renderProfileAvatar();
+  selectMemberSettings('profile');
   $('settings').showModal();
-  $('settings').querySelector('.settings-scroll').scrollTop=0;
   void loadMemberPlacement(name,request);
   await loadMemberRunSettings(name,request,member.settings || {});
 }
@@ -1260,34 +1316,41 @@ async function loadMemberRunSettings(name,request,previous={}) {
   } catch (error) { if (request === settingsRequest) $('settings-status').textContent = diagnostic(error.message); }
 }
 function renderProfileAvatar() {
-  $('profile-avatar-preview').replaceChildren(avatar(profileDraft.name,profileDraft.avatarId,profileDraft.colorHex));
-  $('clear-avatar').disabled=!profileDraft.avatarId || !!profileDraft.savingAvatar;
+  const headerAvatar=avatar(profileDraft.name,profileDraft.avatarId,profileDraft.colorHex);
+  if (profileDraft.avatarPreview) {
+    const picture=el('img');
+    picture.alt='';
+    picture.src=profileDraft.avatarPreview;
+    headerAvatar.replaceChildren(picture);
+  }
+  if (!profileDraft.avatarId && !profileDraft.avatarFile) {
+    headerAvatar.classList.add('member-settings-initial');
+    headerAvatar.textContent=[...profileDraft.name.trim()][0]?.toUpperCase() || '';
+  }
+  $('settings-header-avatar').replaceChildren(headerAvatar);
+  $('clear-avatar').disabled=(!profileDraft.avatarId && !profileDraft.avatarFile) || !!profileDraft.savingAvatar;
   $('clear-profile-color').disabled=!$('profile-color').value.trim();
 }
-async function saveProfileAvatar(file) {
-  const current=profileDraft;
-  if (current.savingAvatar) return;
+function stageProfileAvatar(file) {
+  if (profileDraft.savingAvatar) return;
   if (file?.size>2*1024*1024) {
     $('profile-avatar-status').textContent=t('头像图片不能超过 2 MB');
     return;
   }
-  current.savingAvatar=true;
-  $('pick-avatar').disabled=true;
-  $('clear-avatar').disabled=true;
-  $('profile-avatar-status').textContent=t('正在保存头像…');
-  try {
-    const avatarId=file ? await upload({file},current.room) : null;
-    await api('member/profile',{name:current.name,avatarId},current.room);
-    current.avatarId=avatarId;
-    if (profileDraft===current && roomId===current.room) $('profile-avatar-status').textContent=avatarId ? t('头像已更新') : t('已恢复默认头像');
-  } catch (error) {
-    if (profileDraft===current) $('profile-avatar-status').textContent=diagnostic(error.message);
-  } finally {
-    current.savingAvatar=false;
-    if (profileDraft===current && roomId===current.room) {
-      $('pick-avatar').disabled=false;
+  const current=profileDraft;
+  current.avatarFile=file;
+  current.avatarPreview=null;
+  if (!file) current.avatarId=null;
+  $('profile-avatar-status').textContent='';
+  renderProfileAvatar();
+  if (file) {
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if (profileDraft!==current || current.avatarFile!==file) return;
+      current.avatarPreview=reader.result;
       renderProfileAvatar();
-    }
+    };
+    reader.readAsDataURL(file);
   }
 }
 $('pick-avatar').onclick=()=>$('profile-avatar-input').click();
@@ -1295,9 +1358,9 @@ $('profile-avatar-input').onchange=()=>{
   const input=$('profile-avatar-input');
   const file=input.files[0];
   input.value='';
-  if (file) void saveProfileAvatar(file);
+  if (file) stageProfileAvatar(file);
 };
-$('clear-avatar').onclick=()=>saveProfileAvatar(null);
+$('clear-avatar').onclick=()=>stageProfileAvatar(null);
 function colorFromField() {
   const value=$('profile-color').value.trim();
   if (!value) return null;
@@ -1307,13 +1370,18 @@ function colorFromField() {
 function updateColorPreview() {
   const value=colorFromField();
   if (value!==undefined) profileDraft.colorHex=value;
-  for (const button of $('profile-color-options').children) {
+  for (const button of $('settings').querySelectorAll('.profile-color-swatch')) {
     button.setAttribute('aria-pressed',String(button.dataset.color===value));
   }
   renderProfileAvatar();
 }
 function renderProfileColorOptions() {
-  $('profile-color-options').replaceChildren(...profileColors.map(([label,hex])=>{
+  const featured=['#754bb0','#344e78','#3d6855','#814720'];
+  const main=$('profile-color-options'), more=$('profile-more-color-options');
+  const featuredButtons=new Map();
+  main.replaceChildren();
+  more.replaceChildren();
+  for (const [label,hex] of profileColors) {
     const button=el('button','profile-color-swatch');
     button.type='button';
     button.dataset.color=hex;
@@ -1325,8 +1393,10 @@ function renderProfileColorOptions() {
       $('profile-color').value=hex;
       updateColorPreview();
     };
-    return button;
-  }));
+    if (featured.includes(hex)) featuredButtons.set(hex,button);
+    else more.append(button);
+  }
+  main.append(...featured.map(hex=>featuredButtons.get(hex)));
   updateColorPreview();
 }
 $('profile-color').oninput=updateColorPreview;
@@ -1336,7 +1406,7 @@ $('clear-profile-color').onclick=()=>{
 };
 async function saveProfileField(form,status,fields,confirmation) {
   const current=profileDraft;
-  const save=form.querySelector('button[type=submit]');
+  const save=Array.from(form.elements).find(control=>control.type==='submit');
   save.disabled=true;
   status.textContent='';
   try {
@@ -1351,32 +1421,64 @@ async function saveProfileField(form,status,fields,confirmation) {
     if (profileDraft===current) save.disabled=false;
   }
 }
-$('member-color-form').onsubmit=event=>{
+$('member-color-form').onsubmit=async event=>{
   event.preventDefault();
+  const current=profileDraft;
+  const target=settingsMember;
+  const save=$('save-profile-color');
   const status=$('profile-color-status');
   const colorHex=colorFromField();
+  const newName=$('rename-name').value.trim();
+  if (save.disabled) return;
   if (colorHex===undefined) {
     status.textContent=t('请输入 6 位颜色值，例如 #4477AA，或直选上方色块。');
     $('profile-color').focus();
     return;
   }
-  void saveProfileField(event.currentTarget,status,{colorHex},t('颜色已保存'));
+  save.disabled=current.savingAvatar=true;
+  $('pick-avatar').disabled=true;
+  renderProfileAvatar();
+  status.textContent='';
+  try {
+    const fields={colorHex};
+    if (current.avatarFile!==undefined) fields.avatarId=current.avatarFile
+      ? await upload({file:current.avatarFile},current.room) : null;
+    if (profileDraft!==current || !$('settings').open) return;
+    if (newName!==target.name) await renameMemberFromSettings(target,newName);
+    if (profileDraft!==current || !$('settings').open) return;
+    await api('member/profile',{name:current.name,...fields},current.room);
+    if (profileDraft!==current) return;
+    if (fields.avatarId!==undefined) current.avatarId=fields.avatarId;
+    current.avatarPreview=null;
+    current.avatarFile=undefined;
+    status.textContent=t('已保存。');
+    flashButtonLabel(save,t('已保存'));
+  } catch(error) {
+    if (profileDraft===current) status.textContent=diagnostic(error.message);
+  } finally {
+    if (profileDraft===current) {
+      current.savingAvatar=save.disabled=$('pick-avatar').disabled=false;
+      renderProfileAvatar();
+    }
+  }
 };
 $('member-personality-form').onsubmit=event=>{
   event.preventDefault();
   void saveProfileField(event.currentTarget,$('profile-personality-status'),
     {personality:$('profile-personality').value},t('性格已保存'));
 };
-let memberPlacement;
+let memberPlacement, stagedMemberThread;
 function renderMemberPlacement() {
   $('member-placement').hidden=memberPlacement.created;
-  $('change-member-thread').textContent=memberPlacement.created ? t('更换会话') : t('选择会话');
+  $('member-location-options').hidden=memberPlacement.created;
   const projectName=memberPlacement.projects.find(project=>project.id===memberPlacement.projectId)?.name ||
     memberPlacement.projectName ||
     (memberPlacement.projectId ? t('Codex 项目') : t('独立聊天'));
   $('bound-thread-title').textContent=memberPlacement.created
     ? projectName+' / '+(memberPlacement.threadTitle || t('未命名会话'))
     : projectName+' / '+t('首次发言时创建');
+  if (stagedMemberThread) $('bound-thread-title').textContent=[stagedMemberThread.project,stagedMemberThread.title].filter(Boolean).join(' / ');
+  $('save-member-session').disabled=!stagedMemberThread || pickerSaving;
   if (memberPlacement.created) {
     $('member-project-status').textContent='';
     return;
@@ -1390,9 +1492,10 @@ function renderMemberPlacement() {
 }
 async function loadMemberPlacement(name,request) {
   memberPlacement = null;
+  $('change-member-thread').disabled=true;
   $('member-placement').hidden=true;
   $('bound-thread-title').textContent=t('正在读取会话地址…');
-  $('change-member-thread').textContent=settingsMember.threadId ? t('更换会话') : t('选择会话');
+  $('member-location-options').hidden=true;
   const box=$('member-project');
   box.disabled=true;
   $('member-project-save').disabled=true;
@@ -1412,6 +1515,8 @@ async function loadMemberPlacement(name,request) {
     renderMemberPlacement();
   } catch(error) {
     if(request===settingsRequest) $('bound-thread-title').textContent=diagnostic(error.message);
+  } finally {
+    if(request===settingsRequest) $('change-member-thread').disabled=false;
   }
 }
 $('member-project').onchange=renderMemberPlacement;
@@ -1438,31 +1543,31 @@ function togglePlugins() {
   for (const check of $('plugin-list').querySelectorAll('input')) check.disabled = !$('custom-plugins').checked;
 }
 $('custom-plugins').onchange = togglePlugins;
-$('rename-agent').onsubmit = async event => {
-  event.preventDefault();
-  const current = settingsMember;
-  const newName = $('rename-name').value.trim();
-  if (newName === current.name) return;
-  $('rename-save').disabled = true;
-  $('rename-status').textContent = '';
-  try {
-    const result = await api('member/rename',{name:current.name,newName},current.room);
-    settingsMember = {...current,name:result.name};
-    if (profileDraft?.room===current.room && profileDraft.name===current.name) profileDraft.name=result.name;
-    $('settings-title').textContent = t('{0} · 成员设置',result.name);
-    $('rename-name').value = result.name;
-    $('rename-status').textContent = t('已更名');
-    const pending = skillsByRoom.get(current.room);
-    if (pending) pending.targets = pending.targets.map(target=>target===current.name ? result.name : target);
-    const draft = $('message');
-    draft.value = draft.value.replace(/@([\p{L}\p{N}_-]+)/gu,(match,name)=>name===current.name?'@'+result.name:match);
-    renderDraftFiles();
-    controls();
-  } catch (error) { $('rename-status').textContent = diagnostic(error.message); }
-  finally { $('rename-save').disabled = false; }
+async function renameMemberFromSettings(current,newName) {
+  const result = await api('member/rename',{name:current.name,newName},current.room);
+  if (settingsMember!==current || !$('settings').open || !profileDraft) return;
+  const previous=current.name;
+  current.name=result.name;
+  if (profileDraft?.room===current.room && profileDraft.name===previous) profileDraft.name=result.name;
+  $('settings-title').textContent = result.name;
+  renderProfileAvatar();
+  $('rename-name').value = result.name;
+  const pending = skillsByRoom.get(current.room);
+  if (pending) pending.targets = pending.targets.map(target=>target===previous ? result.name : target);
+  const draft = $('message');
+  draft.value = draft.value.replace(/@([\p{L}\p{N}_-]+)/gu,(match,name)=>name===previous?'@'+result.name:match);
+  renderDraftFiles();
+  controls();
+}
+$('back-settings').onclick = () => $('settings').close();
+$('close-settings').onclick = () => {
+  $('settings').close();
+  if ($('organization').open) $('organization').close();
 };
-$('close-settings').onclick = () => $('settings').close();
-$('settings').onclose = () => { settingsRequest++; };
+$('settings').onclose = () => {
+  settingsRequest++;
+  profileDraft=null;
+};
 async function saveMemberSettings(settings) {
   const current = settingsMember;
   $('apply-settings').disabled = true;
@@ -1601,34 +1706,51 @@ $('apply-skill').onclick = () => {
   controls();
   $('skill-dialog').close();
 };
-$('message').addEventListener('compositionstart',()=>{
+const composerInput=$('message');
+
+composerInput.addEventListener('compositionstart',()=>{
   composingMessage=true;
+  compositionEndedAt=-Infinity;
   closeMentions();
 });
-$('message').oninput = event => {
+composerInput.oninput = event => {
   if (composingMessage || event.isComposing) return;
   controls();
   showMentions();
 };
-$('message').addEventListener('compositionend',()=>{
+composerInput.addEventListener('compositionend',()=>{
   composingMessage=false;
+  compositionEndedAt=performance.now();
   controls();
-  showMentions();
+  if (document.activeElement===composerInput) showMentions();
 });
-$('message').onclick = showMentions;
-$('message').onblur = () => {
+composerInput.onclick = showMentions;
+composerInput.onblur = () => {
   composingMessage=false;
+  compositionEndedAt=-Infinity;
   closeMentions();
 };
-$('message').onkeyup = event => {
-  if (composingMessage || event.isComposing || event.keyCode===229) {
+function isComposerInputMethodKey(event) {
+  return composingMessage || event.isComposing || event.keyCode===229 ||
+    event.key==='Process' || event.key==='Dead';
+}
+composerInput.onkeyup = event => {
+  if (isComposerInputMethodKey(event)) {
     event.stopPropagation();
     return;
   }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) showMentions();
 };
-$('message').onkeydown = event => {
-  if (composingMessage || event.isComposing || event.keyCode===229) {
+composerInput.onkeydown = event => {
+  if (isComposerInputMethodKey(event)) {
+    event.stopPropagation();
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  // Some webviews dispatch the confirmation key just after compositionend.
+  if (performance.now()-compositionEndedAt<50 && (event.key==='Enter' || event.key==='Escape')) {
+    event.preventDefault();
     event.stopPropagation();
     return;
   }
@@ -1804,7 +1926,7 @@ function openThreadPicker(target=null) {
   $('picker-note').textContent=target ? t('仅切换该成员以后使用的会话，两边已有历史都会保留。') :
     t('消息与回复会写入所选的 Codex 原会话。');
   $('picker-error').textContent='';
-  $('use-thread').textContent=target ? t('确认绑定') : t('使用此会话');
+  $('use-thread').textContent=target ? t('选择会话') : t('使用此会话');
   $('threads').inert = false;
   $('picker').showModal();
   void load();
@@ -1816,27 +1938,12 @@ $('picker').onclose = () => { searchEpoch++; clearTimeout(searchTimer); pickerTa
 $('use-thread').onclick = async () => {
   if (!previewThread || pickerSaving) return;
   if (pickerTarget) {
-    const target=pickerTarget, thread=previewThread, request=settingsRequest;
-    pickerSaving=true;
-    $('use-thread').disabled=true;
-    $('picker-error').textContent='';
-    try {
-      const placement=await api('member/conversation',{
-        memberId:target.id,expectedThread:target.threadId,threadId:thread.id
-      },target.room);
-      if (request!==settingsRequest || target!==settingsMember) return;
-      target.threadId=placement.threadId;
-      memberPlacement={...placement,projects:pickerProjects,projectName:thread.project};
-      renderMemberPlacement();
-      if (pickerTarget===target) $('picker').close();
-      const preferences=state?.members.find(member=>member.id===target.id)?.settings || {};
-      void loadMemberRunSettings(target.name,++settingsRequest,preferences);
-    } catch (error) {
-      if (pickerTarget===target) $('picker-error').textContent=diagnostic(error.message);
-    } finally {
-      pickerSaving=false;
-      $('use-thread').disabled=!previewThread;
-    }
+    if (pickerTarget!==settingsMember) return;
+    stagedMemberThread=previewThread;
+    $('bound-thread-title').textContent=[previewThread.project,previewThread.title].filter(Boolean).join(' / ');
+    $('member-project-status').textContent='';
+    $('save-member-session').disabled=false;
+    $('picker').close();
     return;
   }
   selectedThread = previewThread;
@@ -1844,6 +1951,34 @@ $('use-thread').onclick = async () => {
   $('open-picker').textContent = t('更换会话');
   $('joinerror').textContent = '';
   $('picker').close();
+};
+$('save-member-session').onclick = async () => {
+  if (!stagedMemberThread || pickerSaving) return;
+  const target=settingsMember, thread=stagedMemberThread, request=settingsRequest;
+  pickerSaving=true;
+  $('change-member-thread').disabled=$('save-member-session').disabled=true;
+  $('member-project-status').textContent='';
+  try {
+    const placement=await api('member/conversation',{
+      memberId:target.id,expectedThread:target.threadId,threadId:thread.id
+    },target.room);
+    if (request!==settingsRequest || target!==settingsMember) return;
+    target.threadId=placement.threadId;
+    stagedMemberThread=null;
+    memberPlacement={...placement,projects:pickerProjects,projectName:thread.project};
+    renderMemberPlacement();
+    $('member-project-status').textContent=t('已保存。');
+    const preferences=state?.members.find(member=>member.id===target.id)?.settings || {};
+    void loadMemberRunSettings(target.name,settingsRequest,preferences);
+  } catch (error) {
+    if (request===settingsRequest) $('member-project-status').textContent=diagnostic(error.message);
+  } finally {
+    pickerSaving=false;
+    if (request===settingsRequest) {
+      $('change-member-thread').disabled=false;
+      $('save-member-session').disabled=!stagedMemberThread;
+    }
+  }
 };
 $('query').oninput = () => {
   clearTimeout(searchTimer);

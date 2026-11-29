@@ -1,3 +1,4 @@
+import { openOutputFile } from './open-output.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
@@ -184,7 +185,7 @@ const server=http.createServer(async(req,res)=>{
     if (req.method==='GET' && url.pathname==='/api/health') return json(200,{app:'rallumi-preview'});
     const file=Object.hasOwn(files,url.pathname) && files[url.pathname];
     if(req.method==='GET' && file){
-      res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+      res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
       res.setHeader('Cache-Control','no-cache');
       res.setHeader('Content-Type',file[1]+'; charset=utf-8');
       res.end(await readFile(path.join(root,'public',file[0])));return;
@@ -265,6 +266,10 @@ const server=http.createServer(async(req,res)=>{
       roomMutations.set(id,(roomMutations.get(id) || 0)+1);
     }
     switch(url.pathname){
+      case '/api/file/open':
+        if (req.headers.origin!==origin) return json(403,{error:'仅接受本机群聊页面请求'});
+        await openOutputFile(b.path,room.cwd || cwd);
+        return json(200,{ok:true});
       case '/api/group/rename': {
         const name=validateGroupName(b.name);
         if (db.prepare('SELECT 1 FROM groups WHERE name=? AND id<>?').get(name,id)) throw Error('已有同名群聊或归档');

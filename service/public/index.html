@@ -1,31 +1,34 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallumi</title><link rel="stylesheet" href="/style.css?v=rallumi-identity"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallumi</title><link rel="stylesheet" href="/style.css?v=brand-wordmark"></head><body>
 <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
-  <symbol id="rallumi-symbol" viewBox="0 0 40 40">
-    <rect width="40" height="40" rx="10" fill="#4a36e8"/>
-    <path d="M11 29V12h10a6 6 0 0 1 0 12h-3l7.5 5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="30.5" cy="10.5" r="2.8" fill="#e3ff6a"/>
+  <symbol id="rallumi-symbol" viewBox="0 0 100 100">
+    <path fill="#a58aff" d="M9 63C12 42 25 24 46 19C52 11 60 9 66 10C73 11 78 17 79 26C88 34 94 48 94 61C97 79 83 88 58 90C32 93 13 87 9 73C8 69 8 66 9 63Z"/>
+    <g fill="#342464">
+      <ellipse cx="36.8" cy="54.6" rx="4.8" ry="5.8"/>
+      <ellipse cx="63.2" cy="54.6" rx="4.8" ry="5.8"/>
+      <path d="M42 61H58C58 67.5 54.5 72 50 72S42 67.5 42 61Z"/>
+    </g>
   </symbol>
   <symbol id="avatar-person" viewBox="0 0 24 24">
     <circle cx="12" cy="7.5" r="3.5" fill="currentColor"/>
     <path d="M5.5 19v-1a6.5 6.5 0 0 1 13 0v1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z" fill="currentColor"/>
   </symbol>
   <symbol id="avatar-group" viewBox="0 0 24 24">
-    <g fill="currentColor" opacity=".53">
-      <circle cx="5.5" cy="8.5" r="2.5"/><circle cx="18.5" cy="8.5" r="2.5"/>
-      <path d="M1.3 17v-.4A4.2 4.2 0 0 1 9 14.4a7.3 7.3 0 0 0-2.5 3.6H2.3a1 1 0 0 1-1-1Zm21.4 0v-.4a4.2 4.2 0 0 0-7.7-2.2 7.3 7.3 0 0 1 2.5 3.6h4.2a1 1 0 0 0 1-1Z"/>
+    <g fill="currentColor" opacity=".56">
+      <circle cx="5.2" cy="9.6" r="2.15"/><circle cx="18.8" cy="9.6" r="2.15"/>
+      <path d="M1.6 17.3v-1a3.6 3.6 0 0 1 5.8-2.8 7 7 0 0 0-1.9 3.8Zm20.8 0v-1a3.6 3.6 0 0 0-5.8-2.8 7 7 0 0 1 1.9 3.8Z"/>
     </g>
     <g fill="currentColor">
-      <circle cx="12" cy="7" r="3.25"/>
-      <path d="M6.7 19v-1a5.3 5.3 0 0 1 10.6 0v1a1 1 0 0 1-1 1H7.7a1 1 0 0 1-1-1Z"/>
+      <circle cx="12" cy="7.8" r="3.05"/>
+      <path d="M6.9 18.2v-.8a5.1 5.1 0 0 1 10.2 0v.8a.9.9 0 0 1-.9.9H7.8a.9.9 0 0 1-.9-.9Z"/>
     </g>
   </symbol>
 </svg>
 <main id="app-layout">
 <aside id="group-sidebar" aria-label="群聊列表">
-  <div class="brand"><svg class="brand-symbol" aria-hidden="true"><use href="#rallumi-symbol"/></svg><span id="product-name">Rallumi</span></div>
-  <div class="section memberhead">我的群聊<button id="create" title="新建群聊" aria-label="新建群聊">＋</button></div>
+  <div class="brand"><svg class="brand-symbol" aria-hidden="true"><use href="#rallumi-symbol"/></svg><span id="product-name"><span class="brand-accessible-name">Rallumi</span><svg class="brand-wordmark" aria-hidden="true" viewBox="1.190 -12.495 55.624 12.767" width="55.624" height="12.767" fill="currentColor"><path d="M1.19 0V-12.24H6.358Q6.537 -12.24 6.838 -12.227Q7.14 -12.215 7.378 -12.172Q8.475 -12.002 9.176 -11.45Q9.877 -10.897 10.209 -10.06Q10.54 -9.223 10.54 -8.194Q10.54 -6.656 9.775 -5.563Q9.01 -4.471 7.378 -4.216L6.358 -4.148H3.502V0ZM8.092 0 5.678 -4.981 8.058 -5.44 10.71 0ZM3.502 -6.307H6.256Q6.435 -6.307 6.647 -6.324Q6.86 -6.341 7.038 -6.392Q7.506 -6.52 7.761 -6.821Q8.016 -7.123 8.113 -7.493Q8.211 -7.863 8.211 -8.194Q8.211 -8.526 8.113 -8.895Q8.016 -9.265 7.761 -9.567Q7.506 -9.869 7.038 -9.996Q6.86 -10.047 6.647 -10.064Q6.435 -10.081 6.256 -10.081H3.502ZM14.433 0.255Q13.447 0.255 12.763 -0.123Q12.079 -0.502 11.726 -1.135Q11.373 -1.768 11.373 -2.533Q11.373 -3.171 11.569 -3.697Q11.764 -4.224 12.202 -4.628Q12.64 -5.032 13.379 -5.304Q13.889 -5.491 14.595 -5.636Q15.3 -5.78 16.193 -5.912Q17.085 -6.044 18.156 -6.205L17.323 -5.746Q17.323 -6.562 16.932 -6.945Q16.541 -7.327 15.623 -7.327Q15.113 -7.327 14.561 -7.081Q14.008 -6.834 13.787 -6.205L11.696 -6.868Q12.045 -8.007 13.005 -8.721Q13.966 -9.435 15.623 -9.435Q16.839 -9.435 17.782 -9.061Q18.726 -8.687 19.21 -7.769Q19.482 -7.259 19.533 -6.749Q19.584 -6.239 19.584 -5.61V0H17.561V-1.887L17.85 -1.496Q17.178 -0.57 16.401 -0.157Q15.623 0.255 14.433 0.255ZM14.926 -1.564Q15.564 -1.564 16.001 -1.789Q16.439 -2.014 16.698 -2.304Q16.958 -2.593 17.051 -2.788Q17.23 -3.162 17.259 -3.659Q17.289 -4.157 17.289 -4.488L17.969 -4.318Q16.941 -4.148 16.303 -4.033Q15.666 -3.919 15.275 -3.825Q14.884 -3.732 14.586 -3.621Q14.246 -3.485 14.038 -3.328Q13.83 -3.171 13.732 -2.984Q13.634 -2.796 13.634 -2.567Q13.634 -2.252 13.791 -2.027Q13.949 -1.802 14.238 -1.683Q14.527 -1.564 14.926 -1.564ZM21.267 0V-12.495H23.579V0ZM25.177 0V-12.495H27.489V0ZM32.759 0.272Q31.68 0.272 31 -0.093Q30.32 -0.459 29.941 -1.02Q29.563 -1.581 29.402 -2.189Q29.24 -2.796 29.206 -3.298Q29.172 -3.8 29.172 -4.029V-9.18H31.518V-4.845Q31.518 -4.53 31.552 -4.042Q31.586 -3.553 31.765 -3.06Q31.943 -2.567 32.347 -2.236Q32.751 -1.904 33.49 -1.904Q33.788 -1.904 34.127 -1.998Q34.468 -2.091 34.765 -2.359Q35.062 -2.627 35.254 -3.149Q35.445 -3.672 35.445 -4.522L36.771 -3.893Q36.771 -2.805 36.329 -1.853Q35.887 -0.901 34.999 -0.315Q34.111 0.272 32.759 0.272ZM35.734 0V-3.043H35.445V-9.18H37.774V0ZM50.507 0V-5.423Q50.507 -6.333 50.078 -6.838Q49.649 -7.344 48.892 -7.344Q48.408 -7.344 48.05 -7.119Q47.694 -6.894 47.494 -6.49Q47.294 -6.086 47.294 -5.559L46.325 -6.205Q46.325 -7.149 46.771 -7.871Q47.218 -8.594 47.97 -8.997Q48.722 -9.401 49.64 -9.401Q51.213 -9.401 52.016 -8.47Q52.819 -7.54 52.819 -6.035V0ZM39.44 0V-9.18H41.48V-6.137H41.769V0ZM44.982 0V-5.423Q44.982 -6.333 44.553 -6.838Q44.124 -7.344 43.367 -7.344Q42.645 -7.344 42.207 -6.847Q41.769 -6.35 41.769 -5.559L40.8 -6.239Q40.8 -7.14 41.251 -7.854Q41.701 -8.568 42.462 -8.985Q43.223 -9.401 44.166 -9.401Q45.246 -9.401 45.938 -8.942Q46.631 -8.483 46.963 -7.718Q47.294 -6.953 47.294 -6.035V0ZM54.502 -10.455V-12.495H56.814V-10.455ZM54.502 0V-9.18H56.814V0Z"/></svg></span></div>
+  <div class="section memberhead"><span class="sidebar-label">我的群聊</span><button id="create" type="button" title="新建群聊" aria-label="新建群聊"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <nav id="groups" aria-label="我的群聊"></nav>
-  <button id="show-archived-groups" type="button" hidden>已归档群聊</button>
+  <button id="show-archived-groups" type="button" title="已归档群聊" aria-label="已归档群聊" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="5" rx="1.5"/><path d="M6 9v9a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M10 13h4"/></svg><span class="sidebar-label">已归档群聊</span></button>
   <div id="group-menu" class="group-menu" aria-label="群聊操作" hidden>
     <button id="rename-group" type="button">重命名</button>
     <button id="archive-group" class="danger-action" type="button">删除群聊</button>
@@ -89,8 +92,9 @@
       <p>点「结束当前讨论」可取消尚未执行的任务，并停止本轮回复。之后可以直接发新消息。</p>
     </details>
     <details>
-      <summary>语言与连接帮助</summary>
+      <summary>语言、拼音输入与连接帮助</summary>
       <p>在左侧打开语言设置，可切换中文和英文。</p>
+      <p>在 macOS 上，从 Codex 主界面切回 Rallumi 后，拼音输入偶尔会直接显示字母，即使菜单栏仍显示「拼」。遇到这种情况，请先复制未发送的草稿，再刷新 Rallumi 面板，恢复后继续输入。</p>
       <p>如果一直显示未连接，先关闭并重新打开 Rallumi 面板，再确认 Codex 已登录。</p>
     </details>
   </div>
@@ -143,70 +147,93 @@
   <button id="submit-group" class="primary">创建群聊</button>
 </form>
 </dialog><dialog id="settings" aria-labelledby="settings-title">
-  <div class="dialoghead"><h2 id="settings-title">成员设置</h2><button class="dialog-close" type="button" id="close-settings" aria-label="关闭设置">×</button></div>
+  <div class="dialoghead">
+    <div class="member-settings-title">
+      <button class="member-settings-icon" id="back-settings" type="button" aria-label="返回群成员" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 6-6 6 6 6M6 12h14"/></svg>
+      </button>
+      <span id="settings-header-avatar" aria-hidden="true"></span>
+      <div><h2 id="settings-title"></h2><p id="settings-subtitle">成员设置</p></div>
+    </div>
+    <button class="dialog-close member-settings-icon" type="button" id="close-settings" aria-label="关闭设置">×</button>
+  </div>
+  <div class="member-settings-layout">
+  <nav class="member-settings-nav" aria-label="成员设置分类">
+    <button type="button" data-member-tab="profile" aria-controls="member-profile-panel" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg><span>资料与外观</span></button>
+    <button type="button" data-member-tab="personality" aria-controls="member-personality-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3V6a2 2 0 0 1 2-2Z"/></svg><span>性格与沟通</span></button>
+    <button type="button" data-member-tab="session" aria-controls="member-session-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8H7a4 4 0 1 0 0 8h3m4-8h3a4 4 0 1 1 0 8h-3m-5-4h6"/></svg><span>Codex 会话</span></button>
+    <button type="button" data-member-tab="runtime" aria-controls="member-runtime-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M8 3v6M3 12h10m4 0h4m-4-3v6M3 18h5m4 0h9M8 15v6"/></svg><span>运行设置</span></button>
+  </nav>
   <div class="settings-scroll" tabindex="0">
-  <section class="settings-section" aria-labelledby="member-profile-heading">
-  <h3 id="member-profile-heading">群内资料</h3>
-  <form id="rename-agent" class="rename-agent">
+  <section class="settings-section" id="member-profile-panel" data-member-panel="profile" aria-labelledby="member-profile-heading">
+  <h3 id="member-profile-heading">资料与外观</h3>
+  <form id="member-color-form" class="member-profile-fields">
     <label>群内名称<input id="rename-name" required maxlength="16" autocomplete="off"></label>
-    <button class="primary save-button" id="rename-save">改名</button>
-  </form>
-  <p id="rename-status" role="status"></p>
-  <div class="profile-form">
+    <p class="member-field-label">头像</p>
     <div class="profile-avatar-row">
-      <span id="profile-avatar-preview"></span>
       <div class="profile-avatar-tools">
         <button id="pick-avatar" type="button">更换头像</button>
-        <button id="clear-avatar" type="button">恢复默认头像</button>
+        <button id="clear-avatar" type="button">恢复默认</button>
         <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <small id="profile-avatar-status" role="status"></small>
       </div>
     </div>
-    <form id="member-color-form">
     <fieldset class="profile-colors">
       <legend>成员颜色</legend>
       <div id="profile-color-options" class="profile-color-options"></div>
-      <div class="profile-color-row">
+      <details id="member-more-colors">
+        <summary>更多颜色</summary>
+        <div id="profile-more-color-options" class="profile-color-options"></div>
+        <div class="profile-color-row">
         <label for="profile-color">自定义色值</label>
         <input id="profile-color" maxlength="7" placeholder="#4477AA" autocomplete="off" spellcheck="false">
         <button id="clear-profile-color" type="button">恢复默认颜色</button>
       </div>
+        </details>
     </fieldset>
-    <div class="save-row"><small id="profile-color-status" class="save-status" role="status"></small><button class="primary save-button" id="save-profile-color" type="submit">保存颜色</button></div>
-    </form>
-    <form id="member-personality-form">
-      <label>性格与沟通风格<textarea id="profile-personality" rows="2" maxlength="1000" placeholder="例如 严谨直接，先给结论，遇到不确定的证据就追问"></textarea></label>
-      <div class="save-row"><small id="profile-personality-status" class="save-status" role="status"></small><button class="primary save-button" id="save-personality" type="submit">保存性格</button></div>
-    </form>
-  </div>
-  </section>
-  <section class="settings-section" aria-labelledby="member-chat-heading">
-  <h3 id="member-chat-heading">Codex 会话地址</h3>
-  <div class="member-chat-row">
-    <p id="bound-thread-title" class="settings-note"></p>
-    <button type="button" id="change-member-thread">选择会话</button>
-  </div>
-  <form id="member-placement" class="rename-agent" hidden>
-    <label>首次创建到<select id="member-project" disabled><option value="">独立聊天</option></select></label>
-    <button class="primary save-button" id="member-project-save" disabled>保存项目</button>
   </form>
-  <p id="member-project-status" role="status"></p>
   </section>
-  <section class="settings-section" aria-labelledby="member-run-heading">
-  <h3 id="member-run-heading">Codex 运行设置</h3>
-  <p class="settings-note">此处保存模型、推理强度、权限和插件，应用于该成员之后的群聊任务。</p>
+  <section class="settings-section" id="member-personality-panel" data-member-panel="personality" aria-labelledby="member-personality-heading" hidden>
+  <h3 id="member-personality-heading">性格与沟通</h3>
+  <form id="member-personality-form">
+      <label>回复风格<textarea id="profile-personality" rows="4" maxlength="1000" placeholder="例如 先给结论，再说明依据"></textarea></label>
+
+    </form>
+  </section>
+  <section class="settings-section" id="member-session-panel" data-member-panel="session" aria-labelledby="member-chat-heading" hidden>
+  <h3 id="member-chat-heading">Codex 会话</h3>
+  <label id="member-binding-label" for="change-member-thread">绑定会话</label>
+  <button class="member-session-trigger" type="button" id="change-member-thread" aria-haspopup="dialog" aria-labelledby="member-binding-label bound-thread-title"><span id="bound-thread-title"></span></button>
+  <details id="member-location-options" hidden>
+    <summary>会话存放位置</summary>
+    <form id="member-placement" hidden>
+      <label>首次创建到<select id="member-project" disabled><option value="">独立聊天</option></select></label>
+      <button type="submit" id="member-project-save" disabled>保存项目</button>
+    </form>
+  </details>
+  </section>
+  <section class="settings-section" id="member-runtime-panel" data-member-panel="runtime" aria-labelledby="member-run-heading" hidden>
+  <h3 id="member-run-heading">运行设置</h3>
   <div class="settings-grid">
     <label>模型<select id="model"></select></label>
     <label>推理强度<select id="effort"></select></label>
     <label>权限<select id="permission"></select></label>
   </div>
-  <details class="plugin-settings"><summary>已安装插件</summary>
+  <details class="plugin-settings"><summary>高级选项</summary>
     <label><input type="checkbox" id="custom-plugins">为该成员配置插件</label>
     <div id="plugin-list"></div>
+    <button type="button" id="reset-settings">沿用会话设置</button>
   </details>
-  <div class="save-row"><p id="settings-status" class="save-status" role="status"></p><button type="button" id="reset-settings">沿用会话设置</button><button type="button" class="primary save-button" id="apply-settings" disabled>保存运行设置</button></div>
+
   </section>
   </div>
+  </div>
+  <footer class="member-settings-footer">
+    <div class="save-row" data-member-footer="profile"><small id="profile-color-status" class="save-status" role="status"></small><button class="primary save-button" id="save-profile-color" form="member-color-form" type="submit">保存资料与外观</button></div>
+    <div class="save-row" data-member-footer="personality" hidden><small id="profile-personality-status" class="save-status" role="status"></small><button class="primary save-button" id="save-personality" form="member-personality-form" type="submit">保存性格</button></div>
+    <div class="save-row" data-member-footer="session" hidden><p id="member-project-status" role="status"></p><button class="primary save-button" id="save-member-session" type="button" disabled>保存会话</button></div>
+    <div class="save-row" data-member-footer="runtime" hidden><p id="settings-status" class="save-status" role="status"></p><button type="button" class="primary save-button" id="apply-settings" disabled>保存运行设置</button></div>
+  </footer>
 </dialog>
 <dialog id="skill-dialog" aria-labelledby="skill-title">
   <div class="dialoghead"><h2 id="skill-title">调用 Skill</h2><button class="dialog-close" type="button" id="close-skill" aria-label="关闭 Skill 选择">×</button></div>
@@ -220,16 +247,19 @@
   <p id="skill-status" role="status"></p>
   <div class="settings-actions"><button type="button" class="primary" id="apply-skill" disabled>添加到消息</button></div>
 </dialog><dialog id="organization" aria-labelledby="org-title">
-  <div class="dialoghead"><h2 id="org-title">群成员</h2><div class="header-actions"><button type="button" id="invite">添加成员</button><button class="dialog-close" type="button" id="org-close" aria-label="关闭群成员">×</button></div></div>
+  <div class="dialoghead"><h2 id="org-title">群成员</h2><div class="header-actions"><button type="button" class="primary" id="invite">添加成员</button><button class="dialog-close" type="button" id="org-close" aria-label="关闭群成员">×</button></div></div>
   <p id="member-management-error" role="alert"></p>
   <section id="org-workspace" aria-labelledby="org-heading">
-  <h3 id="org-heading" class="member-section-title">组织架构</h3>
+  <div class="org-heading-row">
+    <h3 id="org-heading" class="member-section-title">组织架构</h3>
+    <button type="button" id="org-members-toggle" aria-expanded="false" aria-controls="member-panel">显示成员列表</button>
+  </div>
   <div class="org-toolbar">
-    <p id="org-status" role="status">点击上级下方圆点，再点下属上方圆点。</p>
+    <p id="org-status" role="status">从上级下方圆点拖到下属端点，也可以依次点击两端。</p>
     <label><input type="checkbox" id="org-history">显示已结束的子 Agent</label>
     <button type="button" id="org-cancel" hidden>取消连线</button>
   </div>
-  <div class="org-viewport" tabindex="0" role="region" aria-label="组织架构画布，可横向滚动">
+  <div class="org-viewport" tabindex="0" role="region" aria-label="组织架构画布">
     <div class="org-canvas">
       <svg id="org-lines" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="org-levels" aria-label="管理层级"></div>
@@ -237,7 +267,7 @@
   </div>
   <div id="org-details" aria-label="选中 Agent 详情"></div>
   </section>
-  <section id="member-panel" aria-labelledby="member-list-heading">
+  <section id="member-panel" aria-labelledby="member-list-heading" hidden>
     <h3 id="member-list-heading" class="member-section-title">成员列表</h3>
     <div id="members"></div>
   </section>
@@ -305,4 +335,4 @@
   <p id="remove-message-error" role="alert"></p>
   <div class="settings-actions"><button id="hide-message" type="button">仅移除</button><button id="reset-message" class="primary" type="button">移除并重置上下文</button></div>
 </dialog>
-<script src="/ui.js?v=rallumi-identity" type="module"></script></body></html>
+<script src="/ui.js?v=composer-focus" type="module"></script></body></html>
