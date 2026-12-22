@@ -118,7 +118,7 @@ function diagnosticStrings() {
 
 export function collectIssues() {
   const issues = [];
-  for (const file of ['ui.js', 'organization.js', 'markdown.js', 'mentions.js', 'i18n.js'].map(name => 'service/public/' + name)) {
+  for (const file of ['ui.js', 'organization.js', 'markdown.js', 'mentions.js', 'i18n.js', 'history-tools.js'].map(name => 'service/public/' + name)) {
     for (const key of extractTKeys(read(file))) {
       if (!translated(key)) issues.push(file + ': t(' + JSON.stringify(key) + ') has no English translation');
     }

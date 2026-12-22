@@ -49,11 +49,21 @@
     </div>
   </div>
   <div class="header-actions">
+    <button type="button" class="header-icon" id="open-history-search" aria-label="搜索群消息" title="搜索群消息" aria-controls="history-search" aria-expanded="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+    <button type="button" class="header-icon" id="export-history" aria-label="导出 Markdown" title="导出 Markdown" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg></button>
     <button type="button" class="header-icon" id="open-tasks" aria-label="群公告" title="群公告" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>
     <button type="button" class="header-icon" id="open-organization" aria-label="群成员" title="群成员" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-4"/></svg></button>
     <button type="button" class="header-icon" id="open-group-settings" aria-label="群设置" title="群设置" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.3 1.6.9 2.3-.7 2 3.5-1.7 1.6v1.9l1.7 1.6-2 3.5-2.3-.7-1.6.9-.6 2.2h-4l-.6-2.2-1.6-.9-2.3.7-2-3.5 1.7-1.6v-1.9L3.5 9l2-3.5 2.3.7 1.6-.9z"/><circle cx="12" cy="11.5" r="2.6"/></svg></button>
   </div>
 </header>
+<div id="history-search" class="history-search" hidden>
+  <input id="history-search-input" type="search" placeholder="搜索当前群聊" aria-label="搜索当前群聊" autocomplete="off">
+  <span id="history-search-count" role="status"></span>
+  <button type="button" id="history-search-prev" aria-label="上一条匹配" title="上一条匹配">↑</button>
+  <button type="button" id="history-search-next" aria-label="下一条匹配" title="下一条匹配">↓</button>
+  <button type="button" id="history-search-close" aria-label="关闭搜索" title="关闭搜索">×</button>
+</div>
+<p id="history-export-status" class="history-export-status" role="status" hidden></p>
 <div class="history-viewport"><div class="scroll" id="scroll"><div class="content"><button id="task-announcement" class="task-announcement" type="button" hidden></button><div id="empty"><div class="mark group-avatar" aria-hidden="true"><svg class="avatar-symbol"><use href="#avatar-group"/></svg></div><h2>开始群聊</h2><p id="emptyhint">向全体提问，或在群成员里点名。</p><button type="button" id="empty-guide">使用说明</button></div><div id="history"></div><div id="pending-send"></div><div id="live"></div><div id="approvals"></div></div></div><div class="new-message-indicator" aria-live="polite"><button type="button" id="jump-to-latest" hidden></button></div></div>
 <footer><div id="error" role="alert"></div><form id="compose"><div id="reply-draft" hidden><span id="reply-preview"></span><button type="button" id="cancel-reply" aria-label="取消引用" title="取消引用">×</button></div><textarea rows="2" id="message" aria-label="群消息" aria-autocomplete="list" aria-controls="mention-list" placeholder="发给全体，或输入 @成员名"></textarea><ul id="mention-list" role="listbox" aria-label="点名群成员" hidden></ul><div id="draft-files" aria-label="待发送附件"></div>
 <div id="compose-task" hidden></div><div class="actions"><div class="compose-tools">

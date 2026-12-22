@@ -543,5 +543,19 @@ export const english = {
   "服务器内部错误": "Internal server error",
   "请求失败": "The request failed",
   "{0}：1 项待审批": "{0}: 1 pending approval",
-  "{0}：{1} 项待审批": "{0}: {1} pending approvals"
+  "{0}：{1} 项待审批": "{0}: {1} pending approvals",
+  "搜索群消息": "Search group messages",
+  "导出 Markdown": "Export Markdown",
+  "搜索当前群聊": "Search this group",
+  "上一条匹配": "Previous match",
+  "下一条匹配": "Next match",
+  "关闭搜索": "Close search",
+  "没有匹配": "No matches",
+  "{0} / {1}": "{0} / {1}",
+  "已下载 Markdown": "Markdown downloaded",
+  "已复制 Markdown": "Markdown copied",
+  "无法导出群聊记录": "Could not export the group history",
+  "导出时间": "Exported",
+  "引用": "Reply to",
+  "群聊": "Group"
 };

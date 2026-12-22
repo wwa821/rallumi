@@ -3,6 +3,14 @@ import { copyText, flashButtonLabel, markdownBody } from './markdown.js?v=open-o
 import { mountOrganization } from './organization.js?v=member-roster-selection';
 import { everyoneMention, searchRank } from './mentions.js';
 import { createComposerDraftStore } from './composer-drafts.js';
+import {
+  downloadTextFile,
+  exportGroupMarkdown,
+  isPanelVisibleMessage,
+  markdownFilename,
+  searchShownMessages,
+  shownPanelMessages
+} from './history-tools.js';
 const $=id=>document.getElementById(id);
 const productName=$('product-name').textContent;
 const transport=globalThis.rallumiTransport;
@@ -34,6 +42,7 @@ function updateLanguage(value) {
   groupKey=memberKey=appearanceKey='';
   taskViewKey=undefined;
   setNewMessageCount(newMessageCount);
+  refreshHistorySearch({preserveIndex:true});
 }
 let historyDay = '', newMessageCount = 0;
 let stopping=false;
@@ -351,6 +360,8 @@ function controls(){
   $('open-group-settings').disabled = !connected || !roomId;
   $('open-tasks').disabled = !connected || !roomId;
   $('open-organization').disabled = !connected || !roomId;
+  $('open-history-search').disabled = !connected || !roomId;
+  $('export-history').disabled = !connected || !roomId;
   $('pick-skill').disabled = !connected || !state?.members.length;
   if ($('guide').open) updateGuide();
   $('pause').disabled=!connected || !roomId || !!state?.managing || stopping;
@@ -390,7 +401,122 @@ $('jump-to-latest').onclick=()=>{
   $('message').focus({preventScroll:true});
 };
 function visibleMessage(snapshot,message) {
-  return snapshot.showAgentInteractions!==false || !(message.interaction || message.kind==='question');
+  return isPanelVisibleMessage(snapshot, message);
+}
+function historyAuthorLabel(author) {
+  if (author==='你') return t('你');
+  if (author==='系统') return t('系统');
+  return displayAgentName(author);
+}
+function currentShownMessages(snapshot=state) {
+  if (!snapshot) return [];
+  return shownPanelMessages(snapshot, { dayKey: date => messageDate.format(date) });
+}
+let historySearchMatches = [];
+let historySearchIndex = 0;
+let historySearchTimer;
+let historyExportTimer;
+function clearHistorySearchHighlight() {
+  for (const node of $('history').querySelectorAll('.search-match-current')) node.classList.remove('search-match-current');
+}
+function updateHistorySearchCount() {
+  const count=$('history-search-count');
+  const query=$('history-search-input').value.trim();
+  if (!query) count.textContent='';
+  else if (!historySearchMatches.length) count.textContent=t('没有匹配');
+  else count.textContent=t('{0} / {1}', historySearchIndex+1, historySearchMatches.length);
+  $('history-search-prev').disabled=!historySearchMatches.length;
+  $('history-search-next').disabled=!historySearchMatches.length;
+}
+function jumpToHistoryMatch(id) {
+  const target=$('message-'+id);
+  if (!target || target.hidden) return;
+  clearHistorySearchHighlight();
+  target.scrollIntoView({block:'center'});
+  target.classList.add('search-match-current');
+  clearTimeout(historySearchTimer);
+  historySearchTimer=setTimeout(()=>target.classList.remove('search-match-current'),1600);
+}
+function refreshHistorySearch({preserveIndex=false, jump=false}={}) {
+  if ($('history-search').hidden) return;
+  const query=$('history-search-input').value;
+  const previousId=historySearchMatches[historySearchIndex]?.id;
+  historySearchMatches=searchShownMessages(currentShownMessages(), query, { authorLabel: historyAuthorLabel });
+  if (!historySearchMatches.length) historySearchIndex=0;
+  else if (preserveIndex) {
+    const kept=historySearchMatches.findIndex(message=>message.id===previousId);
+    historySearchIndex=kept>=0 ? kept : Math.min(historySearchIndex, historySearchMatches.length-1);
+  } else historySearchIndex=0;
+  updateHistorySearchCount();
+  if (jump && historySearchMatches.length) jumpToHistoryMatch(historySearchMatches[historySearchIndex].id);
+  else if (preserveIndex && historySearchMatches.length) {
+    const target=$('message-'+historySearchMatches[historySearchIndex].id);
+    if (target && !target.hidden) target.classList.add('search-match-current');
+  } else if (!historySearchMatches.length) clearHistorySearchHighlight();
+}
+function moveHistorySearch(step) {
+  if (!historySearchMatches.length) return;
+  historySearchIndex=(historySearchIndex+step+historySearchMatches.length)%historySearchMatches.length;
+  updateHistorySearchCount();
+  jumpToHistoryMatch(historySearchMatches[historySearchIndex].id);
+}
+function openHistorySearch() {
+  if (matchMedia('(max-width:480px)').matches) setSidebarCollapsed(true);
+  $('history-search').hidden=false;
+  $('open-history-search').setAttribute('aria-expanded','true');
+  refreshHistorySearch({jump:true});
+  $('history-search-input').focus({preventScroll:true});
+  $('history-search-input').select();
+}
+function closeHistorySearch() {
+  if ($('history-search').hidden) return;
+  $('history-search').hidden=true;
+  $('open-history-search').setAttribute('aria-expanded','false');
+  $('history-search-input').value='';
+  historySearchMatches=[];
+  historySearchIndex=0;
+  updateHistorySearchCount();
+  clearHistorySearchHighlight();
+  clearTimeout(historySearchTimer);
+}
+function showHistoryExportStatus(text) {
+  const status=$('history-export-status');
+  status.hidden=!text;
+  status.textContent=text || '';
+  clearTimeout(historyExportTimer);
+  if (text) historyExportTimer=setTimeout(()=>{ status.hidden=true; status.textContent=''; },2400);
+}
+async function exportCurrentGroup() {
+  if (!state?.roomId) return;
+  const group=state.groups.find(entry=>entry.id===state.roomId);
+  const exportedAt=new Date();
+  const markdown=exportGroupMarkdown({
+    groupName: group?.name || productName,
+    exportedAt,
+    messages: currentShownMessages(),
+    allMessages: state.messages,
+    authorLabel: historyAuthorLabel,
+    labels: {
+      group: t('群聊'),
+      exportedAt: t('导出时间'),
+      replyTo: t('引用'),
+      quoteUnavailable: t('引用消息已不可用'),
+      message: t('消息'),
+      attachments: t('附件')
+    }
+  });
+  const filename=markdownFilename(group?.name || productName, exportedAt);
+  try {
+    if (!transport && downloadTextFile(filename, markdown)) {
+      showHistoryExportStatus(t('已下载 Markdown'));
+      return;
+    }
+    await copyText(markdown);
+    showHistoryExportStatus(t('已复制 Markdown'));
+  } catch (error) {
+    showHistoryExportStatus(t('无法导出群聊记录'));
+    fail(error);
+  }
 }
 function render(s){
   const previousRoomId=state?.roomId;
@@ -572,6 +698,7 @@ function render(s){
   const retries = new Set(s.retries || []);
   for (const actions of $('history').querySelectorAll('[data-retry]')) actions.hidden=!retries.has(actions.dataset.retry);
   historyCount=s.messages.length;
+  refreshHistorySearch({preserveIndex:true, jump:false});
   const pending=pendingSends.get(s.roomId);
   if (pending && s.messages.some(msg=>msg.clientSendId===pending.clientSendId || msg.id===pending.messageId)) {
     pendingSends.delete(s.roomId);
@@ -932,6 +1059,8 @@ function openGroup(id, {openMembers=false}={}) {
   }
   stream?.close();
   setNewMessageCount(0);
+  closeHistorySearch();
+  showHistoryExportStatus('');
   roomId = id;
   connected = false;
   state = null;
@@ -1017,8 +1146,28 @@ document.addEventListener('keydown',event=>{
   if (event.key==='Escape' && groupMenuTarget) {
     event.preventDefault();
     closeGroupMenu(true);
+    return;
+  }
+  if (event.key==='Escape' && !$('history-search').hidden && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    closeHistorySearch();
   }
 });
+$('open-history-search').onclick=()=>{
+  if ($('history-search').hidden) openHistorySearch();
+  else closeHistorySearch();
+};
+$('history-search-close').onclick=()=>closeHistorySearch();
+$('history-search-prev').onclick=()=>moveHistorySearch(-1);
+$('history-search-next').onclick=()=>moveHistorySearch(1);
+$('history-search-input').oninput=()=>refreshHistorySearch({jump:true});
+$('history-search-input').onkeydown=event=>{
+  if (event.key==='Enter') {
+    event.preventDefault();
+    moveHistorySearch(event.shiftKey ? -1 : 1);
+  }
+};
+$('export-history').onclick=()=>{ void exportCurrentGroup(); };
 function editGroup(group=null) {
   groupEditTarget=group;
   closeGroupMenu();

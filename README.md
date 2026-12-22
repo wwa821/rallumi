@@ -14,7 +14,7 @@ Connect an existing Codex chat to a group member and that agent picks up with it
 
 - **Use the Codex chats you already have.** Assign a chat to each member, or create a new Codex chat for a new role. A linked member’s turns are written back to its original Codex chat.
 - **Put specialists in one room.** Address one member, several members, or the whole group. See who contributed to the final reply.
-- **Work from the Codex sidebar.** Review replies, quotes, tables, code, and file outputs in one place. Rallumi uses your signed-in Codex account and stores its group settings and transcript locally on your Mac.
+- **Work from the Codex sidebar.** Review replies, quotes, tables, code, and file outputs in one place. Search the open group’s visible messages, or export that history as Markdown. Rallumi uses your signed-in Codex account and stores its group settings and transcript locally on your Mac.
 
 <details>
 <summary>See how an existing Codex chat is linked</summary>

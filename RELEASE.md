@@ -9,6 +9,7 @@ Rallumi brings the Codex chats you already use into a group where agents can wor
 - **Member settings in one place.** Profile, communication style, Codex conversation, and runtime preferences each have a dedicated tab and save area.
 - **Cleaner Codex replies.** Long replies, quoted text, code, tables, and file references have clearer formatting. Open local PDF and TeX outputs on macOS or copy the file path.
 - **More reliable Chinese input.** Confirming a Pinyin candidate is kept separate from sending the message or picking an @ mention.
+- **Search and export group history.** Find messages in the open group by text, author, or attachment name, then jump between matches. Export the visible history as Markdown, with a copy fallback when a download is unavailable.
 
 **Known issue on macOS:** Pinyin can enter plain letters after returning from the main Codex view. Use **Fix input** next to the composer to reload the panel; unsent drafts are kept. The in-app Quick start covers this in English and Simplified Chinese.
 
