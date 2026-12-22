@@ -157,7 +157,7 @@ rules.link_open = (tokens,index) => '<a'+linkAttributes(tokens[index].attrGet('h
 rules.image = (tokens,index,options,env,renderer) => {
   const token=tokens[index];
   const label=renderer.renderInlineAsText(token.children || [],options,env);
-  return '<a class="markdown-image-link"'+linkAttributes(token.attrGet('src') || '')+'>'+escape(label || '图片')+'</a>';
+  return '<a class="markdown-image-link"'+linkAttributes(token.attrGet('src') || '')+'>'+escape(label || t('图片'))+'</a>';
 };
 rules.table_open = () => '<div class="markdown-table" tabindex="0" role="region" aria-label="'+escape(t('消息表格'))+'"><table>\n';
 rules.table_close = () => '</table></div>\n';

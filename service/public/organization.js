@@ -7,6 +7,7 @@ const labels = {
 };
 const live = status => status==='starting' || status==='running';
 const byId = id => document.getElementById(id);
+const displayName = name => name==='子 Agent' || String(name).startsWith('子 Agent ') ? diagnostic(name) : name;
 const edgeKey = ({from,to,native}) => JSON.stringify([from,to,!!native]);
 
 function element(tag,text,className) {
@@ -353,7 +354,7 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
     const frame=element('div',undefined,'org-node');
     const card=button(undefined,()=>select(node.id),'org-card');
     const text=element('span',undefined,'org-card-name');
-    text.append(element('strong',node.name));
+    text.append(element('strong',displayName(node.name)));
     const managerCount=layout.links.filter(edge=>edge.to===node.id).length;
     if (node.native || node.status) text.append(element('small',(node.native?t('原生子 Agent · '):'')+t(labels[node.status] || '')));
     if (managerCount>1) text.append(element('small',t('{0} 位上级',managerCount)));
@@ -370,13 +371,13 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
       if (source) void edit(source,node.id,false);
       else status(t('请先点击上级 Agent 下方的圆点。'));
     },'org-port org-in');
-    incoming.setAttribute('aria-label',t('连入 {0}',node.name));
+    incoming.setAttribute('aria-label',t('连入 {0}',displayName(node.name)));
     const outgoing=button('',()=>{
       if (source===node.id) { reset(); status(hint()); }
       else { startSource(node.id); status(picking()); }
       draw();
     },'org-port org-out');
-    outgoing.setAttribute('aria-label',t('从 {0} 引出管理箭头',node.name));
+    outgoing.setAttribute('aria-label',t('从 {0} 引出管理箭头',displayName(node.name)));
     if (node.native) {
       incoming.disabled=true;
       outgoing.disabled=true;
@@ -418,7 +419,7 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
     const identity=element('div',undefined,'org-detail-identity');
     if (!node.native) identity.append(avatar(node.name,node.avatarId,node.colorHex));
     const copy=element('div');
-    copy.append(element('strong',node.name));
+    copy.append(element('strong',displayName(node.name)));
     for (const [label,value] of [[t('职责'),node.role],[t('委派任务'),node.task],[t('结果'),node.result]]) {
       if (value) copy.append(element('p',label+' · '+value));
     }
@@ -438,7 +439,7 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
         chip.toggleAttribute('data-secondary',placement!==edge);
         chip.dataset.relation=edgeKey(edge);
         const jump=button(undefined,()=>select(related.id,true),'org-relation-jump');
-        jump.setAttribute('aria-label',t('定位 {0}',related.name));
+        jump.setAttribute('aria-label',t('定位 {0}',displayName(related.name)));
         if (related.native) {
           chip.dataset.native='';
         } else {
@@ -448,15 +449,15 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
           icon.setAttribute('aria-hidden','true');
           jump.append(icon);
         }
-        jump.append(element('span',related.name));
+        jump.append(element('span',displayName(related.name)));
         chip.append(jump);
         if (!edge.native) {
-          const label=t('移除 {0}',get(edge.from).name+' → '+get(edge.to).name);
+          const label=t('移除 {0}',displayName(get(edge.from).name)+' → '+displayName(get(edge.to).name));
           const remove=button('×',()=>{
             if (remove.hasAttribute('data-confirm')) { void edit(edge.from,edge.to,true); return; }
             remove.setAttribute('data-confirm','');
             remove.textContent=t('确认解除');
-            remove.setAttribute('aria-label',t('确认解除 {0}',get(edge.from).name+' → '+get(edge.to).name));
+            remove.setAttribute('aria-label',t('确认解除 {0}',displayName(get(edge.from).name)+' → '+displayName(get(edge.to).name)));
           },'org-relation-remove');
           const cancel=()=>{
             remove.removeAttribute('data-confirm');
@@ -495,7 +496,7 @@ export function mountOrganization(api,{memberTint,avatar,openSettings}) {
       if (!root.children.length && !connected.has(root.node.id)) { loose.append(makeNode(root)); continue; }
       const team=element('section',undefined,'org-team');
       const title=element('div',undefined,'org-team-title');
-      title.append(element('h4',t('分支 · {0}',root.node.name)));
+      title.append(element('h4',t('分支 · {0}',displayName(root.node.name))));
       if (root.children.length) {
         const foldedHere=folded.has(root.node.id);
         const disclosure=button(t(foldedHere?'展开分支':'收起分支'),()=>{
