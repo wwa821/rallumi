@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { version } from './version.mjs';
 
 export class Codex {
   pending = new Map();
@@ -32,7 +33,7 @@ export class Codex {
         else task.resolve(msg.result);
       }
     });
-    this.ready = this.request('initialize', {clientInfo:{name:'local_agent_room', title:'Agent 群聊', version:'0.1'}, capabilities:{experimentalApi:true}},AbortSignal.timeout(15000))
+    this.ready = this.request('initialize', {clientInfo:{name:'local_agent_room', title:'Agent 群聊', version}, capabilities:{experimentalApi:true}},AbortSignal.timeout(15000))
       .then(() => this.send({method:'initialized'}))
       .catch(err => { child.kill(); throw err; });
     return this.ready;
