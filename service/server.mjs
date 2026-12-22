@@ -13,6 +13,8 @@ import { maxAttachment, storeAttachment, getAttachment, serveAttachment, cleanup
 import { openDatabase } from './sqlite.mjs';
 import { loadServiceIdentity } from './identity.mjs';
 import { HttpError, classifyHttpError, logServerError } from './http-error.mjs';
+import { installServiceLog } from './service-log.mjs';
+import { version } from './version.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const cwd=path.resolve(process.env.ROOM_WORKSPACE || path.join(root,'..'));
@@ -23,6 +25,9 @@ const token=process.env.RALLUMI_TOKEN_FILE && (await readFile(process.env.RALLUM
 if (!/^[a-f0-9]{64}$/.test(token || '')) throw Error('缺少 Rallumi 本机连接凭证');
 const authorization=Buffer.from('Bearer '+token);
 await mkdir(dir,{recursive:true,mode:0o700});
+try {
+  installServiceLog({ dataDir: dir, serviceRoot: root, secrets: [token, 'Bearer '+token], version, pid: process.pid });
+} catch {}
 const rpc = new Codex();
 const clients = new Map();
 const rooms = new Map();
