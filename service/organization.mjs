@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 
 const settled = new Set(['completed','failed','interrupted','closed']);
+export const nativeChildLimit = 150;
 const agentStatuses = {
   pendingInit:'starting', running:'running', completed:'completed',
   errored:'failed', interrupted:'interrupted', shutdown:'closed', notFound:'closed'
@@ -19,6 +20,25 @@ export class Organization {
     for (const child of Object.values(data.nativeChildren)) {
       if (!settled.has(child.status)) child.status = 'interrupted';
     }
+    this.prune();
+  }
+  prune(limit = nativeChildLimit) {
+    const children = this.data.nativeChildren;
+    const entries = Object.values(children);
+    if (entries.length <= limit) return false;
+    const removable = entries
+      .filter(child => settled.has(child.status))
+      .sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0) || String(a.id).localeCompare(String(b.id)));
+    let overflow = entries.length - limit;
+    let pruned = false;
+    for (const child of removable) {
+      if (overflow <= 0) break;
+      delete children[child.id];
+      this.owners.delete(child.id);
+      overflow--;
+      pruned = true;
+    }
+    return pruned;
   }
   edit(from,to,remove) {
     const {members,management} = this.data;
@@ -65,6 +85,7 @@ export class Organization {
   update(child,changes) {
     if (!Object.entries(changes).some(([key,value])=>child[key]!==value)) return;
     Object.assign(child,changes,{updatedAt:Date.now()});
+    this.prune();
     this.changed();
   }
   register(id,parent,owner,changes={}) {
@@ -76,6 +97,7 @@ export class Organization {
         id,parentThreadId:parent,rootMemberId:owner.rootMemberId,name:'子 Agent',
         status:'starting',updatedAt:Date.now(),...changes
       };
+      this.prune();
       this.changed();
     } else {
       const patch = {...changes};

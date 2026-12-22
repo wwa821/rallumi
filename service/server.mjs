@@ -10,7 +10,7 @@ import { validateGroupName } from './group-management.mjs';
 import { Room } from './room.mjs';
 import { conversationProject, listConversations, listLocalProjects, localProject } from './catalog.mjs';
 import { composeCatalog, turnOptions } from './compose.mjs';
-import { maxAttachment, storeAttachment, getAttachment, serveAttachment } from './attachments.mjs';
+import { maxAttachment, storeAttachment, getAttachment, serveAttachment, cleanupOrphanedAttachments } from './attachments.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const cwd=path.resolve(process.env.ROOM_WORKSPACE || path.join(root,'..'));
@@ -27,7 +27,14 @@ const rooms = new Map();
 const groupOperations = new Set();
 const roomMutations = new Map();
 const dbPath = path.join(dir,'room.sqlite');
-let db, notice;
+let db, notice, revision = 1, attachmentCleanup;
+const bootId = Date.now().toString(36);
+function currentRevision() {
+  return bootId+':'+revision;
+}
+function bumpRevision() {
+  revision++;
+}
 
 function groups(archived=false) {
   return db.prepare(`SELECT groups.id,groups.name,group_avatars.attachment_id AS avatarId FROM groups
@@ -48,9 +55,40 @@ function snapshot(id) {
   const available=groups();
   const roomId=available.some(group=>group.id===id) ? id : 0;
   const data=roomId ? openRoom(roomId).state() : {messages:[],members:[],active:[],approvals:[],tasks:[],retries:[],paused:false};
-  return {...data,language:appLanguage(),roomId,groups:available,archivedGroups:groups(true),managing:groupOperations.has(roomId)};
+  return {...data,language:appLanguage(),roomId,groups:available,archivedGroups:groups(true),managing:groupOperations.has(roomId),revision:currentRevision()};
+}
+function requestedRevision(req, url) {
+  const since = url.searchParams.get('sinceRevision');
+  if (since) return {value:since, mode:'query'};
+  const header = String(req.headers['if-none-match'] || '').trim().replace(/^W\//,'');
+  if (header) return {value:header.replaceAll('"',''), mode:'etag'};
+  return null;
+}
+function writeState(req, res, id) {
+  const requested = requestedRevision(req, new URL(req.url, origin));
+  if (requested && requested.value === currentRevision()) {
+    const etag = '"'+currentRevision()+'"';
+    if (requested.mode === 'etag') {
+      res.writeHead(304, {'ETag':etag, 'Cache-Control':'no-store'});
+      res.end();
+      return;
+    }
+    res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','ETag':etag});
+    res.end(JSON.stringify({unchanged:true, revision:currentRevision()}));
+    return;
+  }
+  const body = JSON.stringify(snapshot(id));
+  res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','ETag':'"'+currentRevision()+'"'});
+  res.end(body);
+}
+function releaseRoom(id) {
+  const room = rooms.get(id);
+  if (!room) return;
+  rooms.delete(id);
+  room.close();
 }
 function broadcast() {
+  bumpRevision();
   if (notice) return;
   notice = setTimeout(() => {
     notice = null;
@@ -192,7 +230,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const id = Number(url.searchParams.get('room') || 1);
 
-    if(req.method==='GET' && url.pathname==='/api/state') return json(200,snapshot(id));
+    if(req.method==='GET' && url.pathname==='/api/state') return writeState(req, res, id);
     if(req.method==='GET' && url.pathname==='/api/events'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});
       clients.set(res,id); res.write('data: '+JSON.stringify(snapshot(id))+'\n\n');
@@ -281,6 +319,7 @@ const server=http.createServer(async(req,res)=>{
       case '/api/group/archive': {
         assertRoomIdle(room);
         db.prepare('INSERT OR IGNORE INTO group_archive(room_id) VALUES(?)').run(id);
+        releaseRoom(id);
         broadcast();
         break;
       }
@@ -404,18 +443,26 @@ server.listen(port,'127.0.0.1',()=>{
   db.exec('CREATE TABLE IF NOT EXISTS group_archive(room_id INTEGER PRIMARY KEY)');
   db.exec('CREATE TABLE IF NOT EXISTS group_avatars(group_id INTEGER PRIMARY KEY, attachment_id TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS independent_conversations(id TEXT PRIMARY KEY)');
-  db.exec('CREATE TABLE IF NOT EXISTS attachment(id TEXT PRIMARY KEY, room INTEGER NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, type TEXT, size INTEGER NOT NULL)');
+  db.exec('CREATE TABLE IF NOT EXISTS attachment(id TEXT PRIMARY KEY, room INTEGER NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, type TEXT, size INTEGER NOT NULL, created INTEGER)');
+  try { db.exec('ALTER TABLE attachment ADD COLUMN created INTEGER'); } catch {}
   db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   db.prepare('INSERT OR IGNORE INTO groups VALUES(1,?)').run('Rallumi Starter Group');
   db.exec('CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
   for (const record of db.prepare("SELECT id FROM room WHERE EXISTS (SELECT 1 FROM json_each(data,'$.nativeQueue')) OR EXISTS (SELECT 1 FROM json_each(data,'$.handoffBatches'))").all()) openRoom(record.id);
+  const sweepAttachments = () => cleanupOrphanedAttachments(db, dir).catch(error => console.warn('附件清理失败：'+error.message));
+  void sweepAttachments();
+  attachmentCleanup = setInterval(sweepAttachments, 60 * 60 * 1000);
+  attachmentCleanup.unref?.();
   console.log('Agent 群聊 '+origin);
 });
 function stopService() {
+  clearInterval(attachmentCleanup);
   for (const room of rooms.values()) {
     for (const run of room.active.values()) run.rpc.child?.kill();
-    room.rpc.child?.kill();
+    room.close();
   }
+  rooms.clear();
+  try { db?.close(); } catch {}
   rpc.child?.kill();
   process.exit(0);
 }

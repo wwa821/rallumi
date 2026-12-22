@@ -63,19 +63,29 @@
     return icons.get(route);
   }
   function subscribe(room) {
-    let closed=false,timer,last;
+    let closed=false,timer,last,revision;
     const connection={close(){ closed=true; clearTimeout(timer); }};
     async function poll() {
       try {
-        const res=await request('/api/state?room='+room);
+        const query='/api/state?room='+room+(revision ? '&sinceRevision='+encodeURIComponent(revision) : '');
+        const res=await request(query);
+        if (res.status===304) return;
         if (!res.ok) throw Error('本机群聊服务暂未连接');
         const data=await res.text();
+        let parsed;
+        try { parsed=JSON.parse(data); } catch { parsed=null; }
+        if (parsed?.unchanged) {
+          if (parsed.revision) revision=parsed.revision;
+          return;
+        }
+        if (parsed?.revision) revision=parsed.revision;
         if (!closed && data!==last) {
           last=data;
           connection.onmessage?.({data});
         }
       } catch {
         last=undefined;
+        revision=undefined;
         if (!closed) connection.onerror?.();
       } finally {
         if (!closed) timer=setTimeout(poll,document.hidden ? 7000 : 1500);

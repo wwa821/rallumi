@@ -46,6 +46,7 @@ export class Room {
     this.data.members.forEach((member,index)=>{ member.color ??= index%4; });
     this.data.tasks ||= [];
     this.data.historyRevision ??= 0;
+    this.persisted = saved?.data;
     this.organization = new Organization(this.data,()=>this.save());
     if (!saved && id === 1) {
       const [coordinator,...reports] = this.data.members;
@@ -64,10 +65,22 @@ export class Room {
     };
   }
   save() {
+    if (this.closed) return;
     this.data.busy = this.active.size > 0 || [...this.queues.values()].some(q => q.length);
     this.data.paused = this.paused;
-    this.db.prepare('INSERT OR REPLACE INTO room VALUES(?,?)').run(this.id, JSON.stringify(this.data));
+    const payload = JSON.stringify(this.data);
+    if (payload !== this.persisted) {
+      this.db.prepare('INSERT OR REPLACE INTO room VALUES(?,?)').run(this.id, payload);
+      this.persisted = payload;
+    }
     this.changed?.();
+  }
+  close() {
+    if (this.closed) return;
+    try { this.save(); } catch {}
+    this.closed = true;
+    try { this.db.close(); } catch {}
+    this.rpc.child?.kill();
   }
   add(author,text,kind='text',attachments,skill,retryId,meta={}) {
     const id=this.data.messages.length+1;
@@ -544,7 +557,7 @@ export class Room {
     if (!pending || this.nativeMonitors.has(member.id)) return;
     this.nativeMonitors.add(member.id);
     try {
-      while (this.data.nativeQueue[member.id]===pending) {
+      while (!this.closed && this.data.nativeQueue[member.id]===pending) {
         try {
           const signal=AbortSignal.timeout(15000);
           const turn=await this.findNativeTurn(pending,signal);

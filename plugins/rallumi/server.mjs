@@ -1,7 +1,11 @@
-import { fork } from 'node:child_process';
+import { execFile, fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const hungHealthLimit = 3;
 
 const origin='http://127.0.0.1:4321';
 const tokenFile=process.env.RALLUMI_TOKEN_FILE;
@@ -45,28 +49,107 @@ const writes=new Set([
   'native-queue/cancel','native-queue/stop-sync','attachment','file/open'
 ]);
 
-let service, starting, closing=false;
+let service, starting, closing=false, healthFailures=0;
 const serviceEntry=new URL('../../service/server.mjs',import.meta.url);
-async function ensureService(headers) {
-  async function healthy() {
-    try {
-      const response=await fetch(origin+'/api/health',{headers,signal:AbortSignal.timeout(700)});
-      return response.ok && (await response.json()).app==='rallumi-preview';
-    } catch { return false; }
+function serviceAlive(child=service) {
+  return !!child && child.exitCode==null && child.signalCode==null;
+}
+async function healthy(headers) {
+  try {
+    const response=await fetch(origin+'/api/health',{headers,signal:AbortSignal.timeout(700)});
+    return response.ok && (await response.json()).app==='rallumi-preview';
+  } catch { return false; }
+}
+async function commandFor(pid) {
+  try {
+    const {stdout}=await execFileAsync('ps',['-p',String(pid),'-o','command=']);
+    return stdout.trim();
+  } catch { return ''; }
+}
+function looksLikeRallumiService(command) {
+  return /(?:^|[/\s])service\/server\.mjs(?:\s|$)/.test(command);
+}
+async function listenerPids() {
+  try {
+    const {stdout}=await execFileAsync('lsof',['-nP','-iTCP:4321','-sTCP:LISTEN','-t']);
+    return [...new Set(stdout.trim().split('\n').filter(Boolean).map(Number).filter(pid=>pid>0 && pid!==process.pid))];
+  } catch { return []; }
+}
+async function waitForPidExit(pid, timeoutMs) {
+  const deadline=Date.now()+timeoutMs;
+  while (Date.now()<deadline) {
+    try { process.kill(pid,0); } catch { return true; }
+    await delay(50);
   }
-  if (await healthy()) return;
+  try { process.kill(pid,0); return false; } catch { return true; }
+}
+async function terminatePid(pid) {
+  try { process.kill(pid,'SIGTERM'); } catch (error) {
+    if (error.code!=='ESRCH') throw error;
+    return;
+  }
+  if (await waitForPidExit(pid,1500)) return;
+  try { process.kill(pid,'SIGKILL'); } catch (error) {
+    if (error.code!=='ESRCH') throw error;
+  }
+  await waitForPidExit(pid,500);
+}
+async function waitUntilHealthy(headers, attempts) {
+  for (let attempt=0; attempt<attempts; attempt++) {
+    if (await healthy(headers)) return true;
+    await delay(100);
+  }
+  return false;
+}
+async function recoverHungService() {
+  const child=service;
+  if (serviceAlive(child)) {
+    child.kill('SIGTERM');
+    const exited=await Promise.race([
+      new Promise(resolve=>child.once('exit',()=>resolve(true))),
+      delay(1500).then(()=>false)
+    ]);
+    if (!exited && serviceAlive(child)) child.kill('SIGKILL');
+    if (service===child) service=undefined;
+  }
+  for (const pid of await listenerPids()) {
+    if (!looksLikeRallumiService(await commandFor(pid))) continue;
+    await terminatePid(pid);
+  }
+  healthFailures=0;
+  await delay(100);
+}
+async function ensureService(headers) {
+  if (await healthy(headers)) {
+    healthFailures=0;
+    return;
+  }
   if (closing) throw Error('Plugin is closing');
+  if (starting) {
+    await starting;
+    return;
+  }
+  const occupied=serviceAlive() || (await listenerPids()).length>0;
+  if (occupied) {
+    if (await waitUntilHealthy(headers, 8)) {
+      healthFailures=0;
+      return;
+    }
+    healthFailures++;
+    if (healthFailures<hungHealthLimit) throw Error('Rallumi did not start');
+    await recoverHungService();
+  }
   starting ??= (async()=>{
-    if (!service) {
+    if (!serviceAlive()) {
       const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
       service=child;
       const cleared=()=>{if(service===child) service=undefined;};
       child.once('exit',cleared);
       child.once('error',cleared);
     }
-    for(let attempt=0;attempt<40;attempt++) {
-      if (await healthy()) return;
-      await delay(100);
+    if (await waitUntilHealthy(headers, 40)) {
+      healthFailures=0;
+      return;
     }
     throw Error('Rallumi did not start');
   })().finally(()=>{starting=undefined;});
