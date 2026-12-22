@@ -10,6 +10,7 @@ import {
 } from '../../service/lifecycle.mjs';
 import { version } from '../../service/version.mjs';
 import { logRelayFailure } from './relay-log.mjs';
+import { logPluginEvent } from './plugin-log.mjs';
 
 const hungHealthLimit = 3;
 
@@ -60,8 +61,12 @@ const writes=new Set([
 ]);
 
 let service, starting, closing=false, healthFailures=0;
+const expectedStops=new WeakSet();
 const serviceEntry=new URL('../../service/server.mjs',import.meta.url);
 const serviceHints=[serviceRoot, pluginRoot, 'Rallumi Preview'];
+function markExpectedStop(child=service) {
+  if (child) expectedStops.add(child);
+}
 async function pluginToken() {
   return (await readFile(tokenFile,'utf8')).trim();
 }
@@ -81,6 +86,7 @@ async function waitUntilCurrent(token, attempts) {
 async function recoverHungService(token) {
   const child=service;
   if (serviceAlive(child)) {
+    markExpectedStop(child);
     child.kill('SIGTERM');
     const exited=await Promise.race([
       new Promise(resolve=>child.once('exit',()=>resolve(true))),
@@ -100,14 +106,23 @@ async function startCurrentService(token) {
     closing: () => closing,
     start: async () => {
       if (service) {
+        markExpectedStop(service);
         service.kill();
         service=undefined;
       }
       const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
       service=child;
       const cleared=()=>{if(service===child) service=undefined;};
-      child.once('exit',cleared);
-      child.once('error',cleared);
+      child.once('exit',(code,signal)=>{
+        if (!closing && !expectedStops.has(child)) {
+          logPluginEvent('service_exit',{pid:child.pid,code,signal});
+        }
+        cleared();
+      });
+      child.once('error',error=>{
+        logPluginEvent('start_failed',{message:error?.message || String(error)});
+        cleared();
+      });
     }
   });
 }
@@ -130,7 +145,13 @@ async function ensureService() {
     }
     if (latest.state==='stale' || latest.state==='unauthorized') {
       healthFailures=0;
-      await startCurrentService(token);
+      logPluginEvent('replace_stale',{state:latest.state,version:latest.health?.version});
+      try {
+        await startCurrentService(token);
+      } catch (error) {
+        logPluginEvent('start_failed',{state:latest.state,message:error?.message || String(error)});
+        throw error;
+      }
       return;
     }
     const occupied=serviceAlive() || await portIsOpen(port);
@@ -141,9 +162,15 @@ async function ensureService() {
       }
       healthFailures++;
       if (healthFailures<hungHealthLimit) throw Error('Rallumi did not start');
+      logPluginEvent('recover_hung',{healthFailures,port});
       await recoverHungService(token);
     }
-    await startCurrentService(token);
+    try {
+      await startCurrentService(token);
+    } catch (error) {
+      logPluginEvent('start_failed',{message:error?.message || String(error)});
+      throw error;
+    }
     healthFailures=0;
   })().finally(()=>{starting=undefined;});
   await starting;
@@ -151,6 +178,7 @@ async function ensureService() {
 
 function stopService() {
   closing=true;
+  markExpectedStop(service);
   service?.kill();
 }
 process.once('exit',stopService);

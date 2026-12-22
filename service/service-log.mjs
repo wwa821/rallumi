@@ -25,6 +25,10 @@ export function resolveServiceLogPath(options = {}) {
   return path.join(resolveServiceLogDir(options), 'service.log');
 }
 
+export function resolvePluginLogPath(options = {}) {
+  return path.join(resolveServiceLogDir(options), 'plugin.log');
+}
+
 export function redactSecrets(text, secrets = []) {
   let out = String(text);
   for (const secret of secrets) {
@@ -63,11 +67,12 @@ function rotateLogs(logFile, keep) {
 
 export function createServiceLogger({
   logDir,
+  fileName = 'service.log',
   maxBytes = DEFAULT_MAX_BYTES,
   keep = DEFAULT_KEEP,
   secrets = []
 } = {}) {
-  const logFile = path.join(logDir, 'service.log');
+  const logFile = path.join(logDir, fileName);
   let enabled = false;
   try {
     mkdirSync(logDir, { recursive: true, mode: 0o700 });

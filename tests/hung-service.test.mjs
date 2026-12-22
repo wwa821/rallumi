@@ -68,6 +68,7 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     ROOM_DATA: data,
     ROOM_PORT: '4321',
     RALLUMI_TOKEN_FILE: tokenFile,
+    RALLUMI_LOG_DIR: path.join(dir, 'logs'),
     ROOM_CODEX: 'codex'
   };
   const service = spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {

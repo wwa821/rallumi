@@ -24,5 +24,6 @@ jobs:
           node --check plugins/rallumi/server.mjs
           node --check plugins/rallumi/build-panel.mjs
           node --check plugins/rallumi/relay-log.mjs
+          node --check plugins/rallumi/plugin-log.mjs
           node --check scripts/sync-version.mjs
           find service plugins scripts tests -name '*.mjs' -print0 | xargs -0 -n1 node --check

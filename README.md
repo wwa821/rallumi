@@ -47,7 +47,7 @@ xattr -dr com.apple.quarantine /path/to/Rallumi-Preview-macOS
 
 Try `@Coordinator Draft a three-step release checklist.` in **Rallumi Starter Group**. A starter member gets its own Codex chat on the first task. **Language** in the sidebar switches between English and Simplified Chinese.
 
-If the local service fails, check `~/Library/Application Support/Rallumi Preview/logs/service.log`. The file rotates after about 2 MB and keeps two older copies.
+If the local service fails, check `~/Library/Application Support/Rallumi Preview/logs/service.log`. Plugin relay and startup failures are in `plugin.log` in the same folder. Both files rotate after about 2 MB and keep two older copies.
 
 <details>
 <summary>Build the panel from source</summary>

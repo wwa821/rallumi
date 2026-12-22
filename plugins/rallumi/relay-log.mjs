@@ -1,3 +1,5 @@
+import { logPluginEvent } from './plugin-log.mjs';
+
 export function describeRelayFailure(error, context = {}) {
   const name = error?.name || 'Error';
   const code = error?.code || error?.cause?.code;
@@ -22,5 +24,7 @@ export function describeRelayFailure(error, context = {}) {
 }
 
 export function logRelayFailure(error, context = {}) {
-  console.error('Rallumi 本机服务请求失败', describeRelayFailure(error, context));
+  const details = describeRelayFailure(error, context);
+  console.error('Rallumi 本机服务请求失败', details);
+  logPluginEvent('relay_failure', details);
 }
