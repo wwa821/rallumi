@@ -534,5 +534,7 @@ export const english = {
   "无法读取 Rallumi 版本": "Could not read the Rallumi version",
   "Rallumi 面板初始化失败：{0}": "Rallumi panel initialization failed: {0}",
   "服务器内部错误": "Internal server error",
-  "请求失败": "The request failed"
+  "请求失败": "The request failed",
+  "{0}：1 项待审批": "{0}: 1 pending approval",
+  "{0}：{1} 项待审批": "{0}: {1} pending approvals"
 };

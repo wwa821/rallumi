@@ -87,7 +87,7 @@ export async function ensureDir(dir) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
 }
 
-export async function startService(t) {
+export async function startService(t, { codex } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'rallumi-test-'));
   const workspace = path.join(dir, 'workspace');
   const data = path.join(dir, 'data');
@@ -104,7 +104,7 @@ export async function startService(t) {
       ROOM_DATA: data,
       ROOM_PORT: String(port),
       RALLUMI_TOKEN_FILE: tokenFile,
-      ROOM_CODEX: process.env.ROOM_CODEX || 'codex'
+      ROOM_CODEX: codex || process.env.ROOM_CODEX || 'codex'
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });

@@ -600,10 +600,15 @@ dialog .dialog-close { font-size:20px; line-height:1; }
 #room-member-count:empty,#status:empty { display:none; }
 #sidebar-toggle { flex:none; font-size:18px; line-height:1; padding:6px 8px; background:transparent; color:#496257; }
 #sidebar-toggle:hover { background:var(--hover); }
-.group-link { display:flex; align-items:center; gap:8px; min-height:42px; padding:5px 4px 5px 8px; }
+.group-link { display:flex; align-items:center; gap:8px; min-height:42px; padding:5px 4px 5px 8px; position:relative; }
 .group-link:hover:enabled,.group-link[aria-current] { background:transparent; }
 .group-link[aria-current] { color:var(--sidebar-ink); font-weight:650; }
 .group-link-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.group-approval-badge {
+  flex:none; min-width:18px; height:18px; padding:0 5px; margin-inline-start:auto;
+  border-radius:999px; background:var(--danger); color:#fff; font-size:11px; font-weight:650;
+  line-height:18px; text-align:center; font-variant-numeric:tabular-nums;
+}
 .group-avatar { flex:none; display:inline-grid; place-items:center; width:29px; height:29px; border-radius:8px; overflow:hidden; position:relative; background:#ede7fa; color:#6145a6; font-size:15px; font-weight:650; }
 .group-avatar[data-tone="teal"] { background:#e1f0ee; color:#2e6765; }
 .group-avatar[data-tone="amber"] { background:#f8ecdc; color:#8a512d; }
@@ -710,6 +715,10 @@ dialog .dialog-close { font-size:20px; line-height:1; }
 }
 .sidebar-collapsed .group-entry { display:block; padding:0; }
 .sidebar-collapsed .group-link { justify-content:center; padding:5px 0; }
+.sidebar-collapsed .group-approval-badge {
+  position:absolute; top:1px; inset-inline-end:1px; margin:0; min-width:16px; height:16px;
+  padding:0 4px; font-size:10px; line-height:16px; box-shadow:0 0 0 1.5px #f9f8f7;
+}
 .sidebar-collapsed .group-more {
   position:absolute; inset:auto 0 0 auto; display:grid; place-items:center; width:20px; min-height:20px;
   border-color:#ebe7ed; border-radius:6px; background:var(--surface); line-height:1;

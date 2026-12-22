@@ -45,6 +45,13 @@ function groups(archived=false) {
     LEFT JOIN group_archive ON group_archive.room_id=groups.id
     WHERE (group_archive.room_id IS NOT NULL)=? ORDER BY groups.id`).all(Number(archived));
 }
+function pendingApprovalCount(id) {
+  // Approvals live only in memory while a room is open. Do not open rooms or read SQLite here.
+  return rooms.get(id)?.approvals.size || 0;
+}
+function sidebarGroups() {
+  return groups().map(group => ({...group, pendingApprovals: pendingApprovalCount(group.id)}));
+}
 function openRoom(id) {
   if (!rooms.has(id)) {
     const room = new Room(dbPath, new Codex(), cwd, id, groups().find(group => group.id === id).name);
@@ -55,7 +62,7 @@ function openRoom(id) {
   return rooms.get(id);
 }
 function snapshot(id) {
-  const available=groups();
+  const available=sidebarGroups();
   const roomId=available.some(group=>group.id===id) ? id : 0;
   const data=roomId ? openRoom(roomId).state() : {messages:[],members:[],active:[],approvals:[],tasks:[],retries:[],paused:false};
   return {...data,language:appLanguage(),roomId,groups:available,archivedGroups:groups(true),managing:groupOperations.has(roomId),revision:currentRevision()};

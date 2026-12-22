@@ -412,7 +412,7 @@ function render(s){
   $('roomname').textContent = groupName;
   $('room-member-count').textContent = currentGroup ? '('+s.members.length+')' : '';
   document.title = currentGroup ? groupName + ' · ' + productName : productName;
-  const nextGroupKey = JSON.stringify([s.groups,s.archivedGroups]);
+  const nextGroupKey = JSON.stringify([language,s.roomId,s.groups,s.archivedGroups]);
   const groupListChanged=groupKey!==nextGroupKey;
   if (groupListChanged) {
     groupKey = nextGroupKey;
@@ -421,10 +421,18 @@ function render(s){
     $('groups').replaceChildren(...s.groups.map(group=>{
       const button = el('button','group-link');
       const label=el('span','group-link-name',group.name);
-      button.title=group.name;
-      button.setAttribute('aria-label',group.name);
+      const pending=Number(group.pendingApprovals)||0;
+      const showBadge=pending>0 && group.id!==s.roomId;
+      const approvalLabel=pending===1 ? t('{0}：1 项待审批',group.name) : t('{0}：{1} 项待审批',group.name,pending);
+      button.title=showBadge ? approvalLabel : group.name;
+      button.setAttribute('aria-label',showBadge ? approvalLabel : group.name);
       button.dataset.groupId=group.id;
       button.append(groupAvatar(group),label);
+      if (showBadge) {
+        const badge=el('span','group-approval-badge',pending>99 ? '99+' : String(pending));
+        badge.setAttribute('aria-hidden','true');
+        button.append(badge);
+      }
       button.type = 'button';
       button.onclick = () => {
         if (matchMedia('(max-width:480px)').matches) setSidebarCollapsed(true);
