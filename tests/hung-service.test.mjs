@@ -12,7 +12,9 @@ const execFileAsync = promisify(execFile);
 
 async function listenerPid() {
   try {
-    const { stdout } = await execFileAsync('lsof', ['-nP', '-iTCP:4321', '-sTCP:LISTEN', '-t']);
+    const { stdout } = await execFileAsync('lsof', ['-nP', '-iTCP:4321', '-sTCP:LISTEN', '-t'], {
+      timeout: 2000
+    });
     return Number(stdout.trim().split('\n')[0]) || 0;
   } catch {
     return 0;
