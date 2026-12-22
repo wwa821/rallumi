@@ -44,7 +44,14 @@ Try `@Coordinator Draft a three-step release checklist.` in **Rallumi Starter Gr
 <details>
 <summary>Build the panel from source</summary>
 
-The release includes the built panel. With Node.js 24 or later and esbuild installed, run:
+The release includes the built panel. With Node.js 24 or later, run:
+
+```sh
+npm install
+npm run build:panel
+```
+
+`npm run build:panel` reads the shared version from `package.json`, resolves the local `esbuild` binary, and inlines the panel CSS and JavaScript into `plugins/rallumi/chat.html`. The previous command still works when you pass an explicit public directory and esbuild path:
 
 ```sh
 node plugins/rallumi/build-panel.mjs service/public "$(command -v esbuild)"

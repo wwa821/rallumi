@@ -1,0 +1,26 @@
+export function describeRelayFailure(error, context = {}) {
+  const name = error?.name || 'Error';
+  const code = error?.code || error?.cause?.code;
+  const message = error?.message || String(error);
+  let reason = 'network';
+  if (name === 'TimeoutError' || name === 'AbortError' || code === 'ABORT_ERR' || /timeout/i.test(message)) {
+    reason = 'timeout';
+  } else if (Number.isInteger(error?.status)) {
+    reason = 'status';
+  } else if (code) {
+    reason = 'network';
+  }
+  return {
+    reason,
+    route: context.route,
+    method: context.method,
+    status: error?.status,
+    name,
+    code,
+    message
+  };
+}
+
+export function logRelayFailure(error, context = {}) {
+  console.error('Rallumi 本机服务请求失败', describeRelayFailure(error, context));
+}

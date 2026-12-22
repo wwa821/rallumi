@@ -2,6 +2,8 @@ import { fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { version } from '../../service/version.mjs';
+import { logRelayFailure } from './relay-log.mjs';
 
 const origin='http://127.0.0.1:4321';
 const tokenFile=process.env.RALLUMI_TOKEN_FILE;
@@ -108,7 +110,8 @@ async function relay(args) {
     const binary=!type.startsWith('application/json');
     const body=binary ? Buffer.from(await response.arrayBuffer()).toString('base64') : await response.text();
     return {status:response.status,type,binary,body};
-  } catch {
+  } catch (error) {
+    logRelayFailure(error,{route:args.route,method:args.method});
     return {status:503,type:'application/json',body:JSON.stringify({error:'暂时无法连接 Rallumi 本机服务'})};
   }
 }
@@ -124,7 +127,7 @@ async function handle(method,params={}) {
         protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params.protocolVersion)
           ? params.protocolVersion : '2025-11-25',
         capabilities:{tools:{},resources:{}},
-        serverInfo:{name:'rallumi',version:'0.3.4',icons:[icon]}
+        serverInfo:{name:'rallumi',version,icons:[icon]}
       };
     case 'ping': return {};
     case 'tools/list': return {tools:[tool,bridge]};

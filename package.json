@@ -1,0 +1,19 @@
+{
+  "name": "rallumi",
+  "version": "0.3.4",
+  "private": true,
+  "type": "module",
+  "description": "Agent group chat for OpenAI Codex.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "sync:version": "node scripts/sync-version.mjs",
+    "build:panel": "node scripts/sync-version.mjs && node plugins/rallumi/build-panel.mjs",
+    "check:panel": "node scripts/sync-version.mjs --check && node plugins/rallumi/build-panel.mjs --check",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

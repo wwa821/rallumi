@@ -38,6 +38,9 @@ if (!existsSync(tokenFile)) {
 for (const entry of ['.agents', 'plugins', 'service']) {
   cpSync(path.join(source, entry), path.join(install, entry), { recursive: true });
 }
+if (existsSync(path.join(source, 'package.json'))) {
+  cpSync(path.join(source, 'package.json'), path.join(install, 'package.json'));
+}
 const plugin = path.join(install, 'plugins', 'rallumi');
 const config = {
   mcpServers: {

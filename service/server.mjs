@@ -11,6 +11,7 @@ import { Room } from './room.mjs';
 import { conversationProject, listConversations, listLocalProjects, localProject } from './catalog.mjs';
 import { composeCatalog, turnOptions } from './compose.mjs';
 import { maxAttachment, storeAttachment, getAttachment, serveAttachment } from './attachments.mjs';
+import { HttpError, classifyHttpError, logServerError } from './http-error.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const cwd=path.resolve(process.env.ROOM_WORKSPACE || path.join(root,'..'));
@@ -239,7 +240,13 @@ const server=http.createServer(async(req,res)=>{
       return json(201,await storeAttachment(db,dir,id,url.searchParams.get('name'),body));
     }
     if (req.method!=='POST' || !req.headers['content-type']?.startsWith('application/json')) return json(404,{error:'未找到'});
-    const b = JSON.parse((await requestBody(req,64000)).toString());
+    let b;
+    try {
+      b = JSON.parse((await requestBody(req,64000)).toString());
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new HttpError(400, '请求格式无效');
+      throw error;
+    }
     if (appPreferences) {
       if (!['en','zh-CN'].includes(b.language)) return json(400,{error:'Unsupported language'});
       db.prepare("INSERT OR REPLACE INTO app_settings(key,value) VALUES('language',?)").run(b.language);
@@ -388,7 +395,11 @@ const server=http.createServer(async(req,res)=>{
       default:return json(404,{error:'未找到'});
     }
     json(200,{ok:true});
-  }catch(e){json(400,{error:e.message});}
+  }catch(e){
+    const classified=classifyHttpError(e);
+    if (classified.unexpected) logServerError(e,{method:req.method,path:req.url});
+    json(classified.status,{error:classified.message});
+  }
   finally {
     if (mutationRoom!==undefined) {
       const remaining=roomMutations.get(mutationRoom)-1;
