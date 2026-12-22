@@ -12,7 +12,7 @@ const tokenFile = path.join(base, 'connection');
 const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
 
 const codex = process.argv[2];
-if (!codex || !path.isAbsolute(codex)) throw Error('缺少本机 Codex 路径');
+if (!codex || !path.isAbsolute(codex)) throw Error('Missing local Codex path / 缺少本机 Codex 路径');
 
 const paths = {
   ROOM_WORKSPACE: path.join(base, 'workspace'),

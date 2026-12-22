@@ -193,6 +193,9 @@ function showMentions() {
 function memberColor(name) {
   return state.members.find(member=>member.name===name)?.color ?? 0;
 }
+function displayAgentName(name) {
+  return name==='子 Agent' || String(name).startsWith('子 Agent ') ? diagnostic(name) : name;
+}
 const profileColors=[
   ['墨蓝','#344e78'],['湖蓝','#087ca7'],['靛青','#4b50a5'],['岩青','#3c5960'],
   ['孔雀青','#087b72'],['松绿','#3d6855'],['蕨绿','#567829'],['橄榄','#71743a'],
@@ -308,7 +311,7 @@ function row(name,text,note,attachments = [],skill,contributors=[]){
   if (skill) a.append(el('div','skill-chip',skillCaption(skill)));
   if (contributors.length) {
     const credits=el('div','message-contributors');
-    credits.append(el('span','',t('贡献成员')),...contributors.map(label=>memberTint(el('span','contributor c'+memberColor(label),label),label)));
+    credits.append(el('span','',t('贡献成员')),...contributors.map(label=>memberTint(el('span','contributor c'+memberColor(label),displayAgentName(label)),label)));
     a.append(credits);
   }
   if (name!=='你') line.append(settingsAvatar(name));
@@ -447,7 +450,7 @@ function render(s){
     }
   }
   $('open-organization').title = t('群成员（{0}）',s.members.length);
-  $('emptyhint').textContent = !s.roomId ? '从左侧新建群聊，或恢复已归档的群聊。' : s.members.length ? t('向全体提问，或在群成员里点名。') : t('先在群成员里添加你的协作伙伴。');
+  $('emptyhint').textContent = !s.roomId ? t('从左侧新建群聊，或恢复已归档的群聊。') : s.members.length ? t('向全体提问，或在群成员里点名。') : t('先在群成员里添加你的协作伙伴。');
   $('status').textContent=s.paused ? t('已暂停') : '';
   $('pause').textContent=s.paused?t('继续讨论'):t('暂停讨论');
   const key=JSON.stringify([language,s.roomId,s.members.map(m=>[m.id,m.name,m.role,m.color,m.avatarId,m.colorHex])]);
@@ -614,7 +617,7 @@ function render(s){
   if($('approvals').dataset.key!==approvalKey){
     $('approvals').dataset.key=approvalKey;
     $('approvals').replaceChildren(...s.approvals.map(a=>{
-      const box=el('div','request');box.append(el('strong','',t('{0} 请求审批',a.name)),el('pre','',a.detail));
+      const box=el('div','request');box.append(el('strong','',t('{0} 请求审批',a.name)),el('pre','',String(a.detail||'').split('\n').map(line=>diagnostic(line)).join('\n')));
       for(const allow of [false,true]){
         const b=el('button','',allow?t('允许本次'):t('拒绝'));b.disabled=allow&&!a.allow;
         b.onclick=()=>api('approval',{id:a.id,allow}).catch(fail);box.append(b);
@@ -1641,7 +1644,7 @@ function renderSkillResults() {
   $('skill-list').replaceChildren(rows);
   const selected = skillOptions.find(skill=>skill.id===selectedSkill);
   $('apply-skill').disabled = !selected || !targets.length || skillLoading;
-  $('apply-skill').textContent = selected ? t('添加 {0}',selected.name) : '添加到消息';
+  $('apply-skill').textContent = selected ? t('添加 {0}',selected.name) : t('添加到消息');
   $('skill-all').textContent = targets.length === state.members.length ? t('清空') : t('全选');
 }
 async function loadSkills() {

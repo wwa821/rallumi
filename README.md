@@ -39,6 +39,12 @@ Build a custom agent hierarchy in the **Organization chart**. Drag an arrow from
 2. Download and unzip **Rallumi-Preview-macOS.zip** from the [v0.3.0 release](https://github.com/wwa821/rallumi/releases/tag/v0.3.0). Run **Install Rallumi.command**. If necessary, the installer downloads a Node.js runtime.
 3. Open **Rallumi** in the Codex sidebar. If Codex was open during installation, quit and reopen it.
 
+If macOS blocks **Install Rallumi.command** from a downloaded zip, right-click the file and choose **Open**. If it still will not run, clear the download quarantine on the unzipped folder:
+
+```sh
+xattr -dr com.apple.quarantine /path/to/Rallumi-Preview-macOS
+```
+
 Try `@Coordinator Draft a three-step release checklist.` in **Rallumi Starter Group**. A starter member gets its own Codex chat on the first task. **Language** in the sidebar switches between English and Simplified Chinese.
 
 <details>
