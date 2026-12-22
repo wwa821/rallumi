@@ -20,7 +20,9 @@ jobs:
       - name: Syntax-check installer and modules
         run: |
           zsh -n "Install Rallumi.command"
+          zsh -n "Uninstall Rallumi.command"
           node --check setup.mjs
+          node --check uninstall.mjs
           node --check plugins/rallumi/server.mjs
           node --check plugins/rallumi/build-panel.mjs
           node --check plugins/rallumi/relay-log.mjs

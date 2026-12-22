@@ -40,6 +40,9 @@
   <p>The starter group begins with an empty chat. Rallumi stores group data on your Mac and runs tasks through your signed-in Codex account.</p>
   <h2>If installation fails</h2>
   <p>Read the error in the installer window and run the installer again after addressing it. If Codex needs an update or your organization restricts local plugins, follow the instructions in Codex. Local service logs are in <code>~/Library/Application Support/Rallumi Preview/logs/service.log</code>. Plugin relay and startup failures are in <code>plugin.log</code> in the same folder. Both files rotate after about 2 MB and keep two older copies.</p>
+  <h2>Uninstall</h2>
+  <p>Run <code>Uninstall Rallumi.command</code>. If macOS blocks it, right-click the file and choose <strong>Open</strong>. The uninstaller removes program files, the bundled Node runtime, and logs. Group data is kept unless you choose to delete it. To delete groups, messages, attachments, workspace files, and the local connection token, type <code>DELETE ALL RALLUMI DATA</code> when asked.</p>
+  <p>If Codex is missing, remove the Rallumi plugin and the <code>rallumi-preview</code> source in Codex yourself. Reinstall later with <code>Install Rallumi.command</code> to reuse kept data.</p>
 </main>
 </body>
 </html>

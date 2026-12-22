@@ -40,6 +40,9 @@
   <p>Rallumi 在这台 Mac 上创建自己的群聊数据，并使用你登录的 Codex 处理任务。试用包里的示例群从空白开始。</p>
   <h2>安装或连接失败</h2>
   <p>先查看安装窗口里的错误，再运行一次同一个安装文件。遇到 Codex 提示需要更新或本地插件受组织限制，请按 Codex 的提示处理。本机服务日志在 <code>~/Library/Application Support/Rallumi Preview/logs/service.log</code>，插件转发和启动失败记录在同一目录的 <code>plugin.log</code>。两个文件超过大约 2 MB 时都会轮转并保留两份旧文件。</p>
+  <h2>卸载</h2>
+  <p>运行 <code>Uninstall Rallumi.command</code>。如果 macOS 拦截该文件，请右键点按后再选择「打开」。卸载程序会删除程序文件、捆绑的 Node 运行环境和日志。除非你选择删除，否则群聊数据会保留。若要同时删除群聊、消息、附件、工作区文件和本机连接凭证，请在提示时输入 <code>DELETE ALL RALLUMI DATA</code>。</p>
+  <p>如果找不到 Codex，请自行在 Codex 中移除 Rallumi 插件和 <code>rallumi-preview</code> 来源。之后重新运行 <code>Install Rallumi.command</code> 会继续使用已保留的数据。</p>
 </main>
 </body>
 </html>

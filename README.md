@@ -49,6 +49,15 @@ Try `@Coordinator Draft a three-step release checklist.` in **Rallumi Starter Gr
 
 If the local service fails, check `~/Library/Application Support/Rallumi Preview/logs/service.log`. Plugin relay and startup failures are in `plugin.log` in the same folder. Both files rotate after about 2 MB and keep two older copies.
 
+## Uninstall on macOS
+
+1. Unzip the preview package if needed, then run **Uninstall Rallumi.command**. If macOS blocks the file, right-click it and choose **Open**.
+2. The uninstaller stops the local Rallumi service, removes the Codex plugin and `rallumi-preview` marketplace when the Codex CLI supports removal, and deletes program files, the bundled Node runtime, and logs.
+3. Group data is kept unless you choose to delete it. By default, `data/`, `workspace/`, and `connection` stay in `~/Library/Application Support/Rallumi Preview`.
+4. To delete groups, messages, attachments, workspace files, and the local connection token as well, type `DELETE ALL RALLUMI DATA` when asked. The uninstaller never deletes that data without this confirmation.
+
+If Codex is not installed or the CLI cannot remove plugins, the uninstaller still removes local program files. Open Codex, remove the Rallumi plugin, and remove the `rallumi-preview` source if it is still listed. Run **Install Rallumi.command** later to reinstall; kept group data is reused.
+
 <details>
 <summary>Build the panel from source</summary>
 
