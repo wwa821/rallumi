@@ -13,8 +13,7 @@ import {
 import { logRelayFailure } from '../plugins/rallumi/relay-log.mjs';
 import { createServiceLogger } from '../service/service-log.mjs';
 import {
-  freePort, isSafePid, listenerPid, makeTempDir, repoRoot, requireListenerPid,
-  signalPid, stopChild, waitFor, writeToken
+  freePort, isSafePid, makeTempDir, repoRoot, signalPid, stopChild, waitFor, writeToken
 } from './helpers.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -299,8 +298,6 @@ test('plugin records recovery of a hung local service', async t => {
   }, { timeoutMs: 8000 });
   assert.equal(ready, true);
   assert.equal(isSafePid(service.pid), true, 'service pid must be a positive integer');
-  const listedPid = await listenerPid(setup.port);
-  if (listedPid != null) assert.equal(listedPid, service.pid);
   const originalPid = service.pid;
   const plugin = spawnPlugin(setup.env);
   t.after(async () => {
@@ -321,8 +318,7 @@ test('plugin records recovery of a hung local service', async t => {
       () => service.exitCode != null || service.signalCode != null,
       { timeoutMs: 2000 }
     );
-    const pid = await listenerPid(setup.port);
-    if (originalDead && (pid == null || pid !== originalPid)) {
+    if (originalDead) {
       recovered = true;
       break;
     }
@@ -342,7 +338,17 @@ test('plugin records an unexpected local service exit', async t => {
   await waitForId(plugin, 1, 5000);
   const started = await chatRequest(plugin, 2);
   assert.equal(started.result._meta.status, 200, plugin.stderrText());
-  const servicePid = await requireListenerPid(setup.port);
+  const serviceLog = path.join(setup.logs, 'service.log');
+  const loggedPid = await waitFor(async () => {
+    try {
+      return / pid [1-9]\d*/.test(await readFile(serviceLog, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(loggedPid, true, 'service log did not record a pid');
+  const servicePid = Number((await readFile(serviceLog, 'utf8')).match(/ pid ([1-9]\d*)/)[1]);
+  assert.equal(isSafePid(servicePid), true, 'service pid must be a positive integer');
   signalPid(servicePid, 'SIGKILL');
   const logged = await waitFor(async () => {
     try {

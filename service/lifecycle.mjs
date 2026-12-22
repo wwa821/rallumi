@@ -38,7 +38,9 @@ export async function portIsOpen(port, host = '127.0.0.1') {
 
 function listenerPids(port) {
   for (const binary of ['lsof', '/usr/sbin/lsof', '/usr/bin/lsof']) {
-    const result = spawnSync(binary, ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { encoding: 'utf8', timeout: 2000 });
+    const result = spawnSync(binary, ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], {
+      encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL'
+    });
     if (result.error?.code === 'ENOENT') continue;
     if (result.status !== 0 || !result.stdout) return [];
     return [...new Set(result.stdout.split(/\s+/).map(value => Number(value)).filter(pid => Number.isInteger(pid) && pid > 0))];
@@ -47,7 +49,9 @@ function listenerPids(port) {
 }
 
 function processCommand(pid) {
-  const result = spawnSync('ps', ['-p', String(pid), '-ww', '-o', 'command='], { encoding: 'utf8' });
+  const result = spawnSync('ps', ['-p', String(pid), '-ww', '-o', 'command='], {
+    encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL'
+  });
   return result.status === 0 ? result.stdout.trim() : '';
 }
 

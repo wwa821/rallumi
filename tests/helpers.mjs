@@ -1,4 +1,4 @@
-import { spawn, execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,10 +6,8 @@ import path from 'node:path';
 import { createServer, connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const execFileAsync = promisify(execFile);
 const lsofCandidates = ['lsof', '/usr/sbin/lsof', '/usr/bin/lsof'];
 
 export const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -58,12 +56,43 @@ export function signalPid(pid, signal) {
   process.kill(pid, signal);
 }
 
+function runWithHardTimeout(binary, args, timeoutMs = 3000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch {}
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+      finish(reject, Object.assign(new Error(binary + ' timed out'), { code: 'ETIMEDOUT' }));
+    }, timeoutMs);
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.once('error', error => finish(reject, error));
+    child.once('exit', (code, signal) => {
+      if (code === 0) finish(resolve, { stdout, stderr });
+      else finish(reject, Object.assign(new Error(binary + ' exited ' + code), {
+        code, status: code, signal, stdout, stderr
+      }));
+    });
+  });
+}
+
 async function execLsof(args) {
   let lastError;
   for (const binary of lsofCandidates) {
     if (binary !== 'lsof' && !existsSync(binary)) continue;
     try {
-      return await execFileAsync(binary, args, { timeout: 3000 });
+      return await runWithHardTimeout(binary, args, 3000);
     } catch (error) {
       lastError = error;
       if (error.code === 'ENOENT') continue;

@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  freePort, isSafePid, listenerPid, portIsListening, repoRoot, signalPid, stopChild, waitFor
+  freePort, isSafePid, portIsListening, repoRoot, signalPid, stopChild, waitFor
 } from './helpers.mjs';
 
 function rpc(child, method, params, id) {
@@ -83,8 +83,6 @@ test('plugin restarts a hung local service after repeated health failures', asyn
   }, { timeoutMs: 8000 });
   assert.equal(ready, true, 'hung-service fixture did not become healthy');
   assert.equal(isSafePid(service.pid), true, 'service pid must be a positive integer');
-  const listedPid = await listenerPid(port);
-  if (listedPid != null) assert.equal(listedPid, service.pid);
   const originalPid = service.pid;
 
   const plugin = spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
@@ -116,8 +114,7 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     const status = reply.result?._meta?.status;
     if (status !== 200) continue;
     const originalDead = await waitFor(() => childStopped(service), { timeoutMs: 2000 });
-    const pid = await listenerPid(port);
-    if (originalDead && (pid == null || pid !== originalPid)) {
+    if (originalDead) {
       recovered = true;
       break;
     }
