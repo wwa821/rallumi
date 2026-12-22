@@ -1,5 +1,4 @@
 import { openOutputFile } from './open-output.mjs';
-import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -11,6 +10,8 @@ import { Room } from './room.mjs';
 import { conversationProject, listConversations, listLocalProjects, localProject } from './catalog.mjs';
 import { composeCatalog, turnOptions } from './compose.mjs';
 import { maxAttachment, storeAttachment, getAttachment, serveAttachment } from './attachments.mjs';
+import { openDatabase } from './sqlite.mjs';
+import { loadServiceIdentity } from './identity.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const cwd=path.resolve(process.env.ROOM_WORKSPACE || path.join(root,'..'));
@@ -27,6 +28,7 @@ const rooms = new Map();
 const groupOperations = new Set();
 const roomMutations = new Map();
 const dbPath = path.join(dir,'room.sqlite');
+const identity = loadServiceIdentity(root);
 let db, notice;
 
 function groups(archived=false) {
@@ -182,7 +184,15 @@ const server=http.createServer(async(req,res)=>{
       return json(401,{error:'请从 Codex 的 Rallumi 插件打开群聊'});
     }
     const url=new URL(req.url,origin);
-    if (req.method==='GET' && url.pathname==='/api/health') return json(200,{app:'rallumi-preview'});
+    if (req.method==='GET' && url.pathname==='/api/health') {
+      if (!db) return json(503,{error:'Rallumi 数据库尚未就绪'});
+      return json(200,{...identity,pid:process.pid});
+    }
+    if (req.method==='POST' && url.pathname==='/api/shutdown') {
+      json(200,{ok:true});
+      setImmediate(stopService);
+      return;
+    }
     const file=Object.hasOwn(files,url.pathname) && files[url.pathname];
     if(req.method==='GET' && file){
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
@@ -398,8 +408,8 @@ const server=http.createServer(async(req,res)=>{
   }
 });
 server.on('error',e=>{console.error(e.message);process.exit(1);});
-server.listen(port,'127.0.0.1',()=>{
-  db = new DatabaseSync(dbPath);
+try {
+  db = openDatabase(dbPath);
   db.exec('CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
   db.exec('CREATE TABLE IF NOT EXISTS group_archive(room_id INTEGER PRIMARY KEY)');
   db.exec('CREATE TABLE IF NOT EXISTS group_avatars(group_id INTEGER PRIMARY KEY, attachment_id TEXT NOT NULL)');
@@ -409,6 +419,11 @@ server.listen(port,'127.0.0.1',()=>{
   db.prepare('INSERT OR IGNORE INTO groups VALUES(1,?)').run('Rallumi Starter Group');
   db.exec('CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
   for (const record of db.prepare("SELECT id FROM room WHERE EXISTS (SELECT 1 FROM json_each(data,'$.nativeQueue')) OR EXISTS (SELECT 1 FROM json_each(data,'$.handoffBatches'))").all()) openRoom(record.id);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+server.listen(port,'127.0.0.1',()=>{
   console.log('Agent 群聊 '+origin);
 });
 function stopService() {

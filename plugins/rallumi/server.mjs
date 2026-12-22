@@ -1,10 +1,17 @@
 import { fork } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { loadServiceIdentity } from '../../service/identity.mjs';
+import { ensureCurrentService, serviceOrigin } from '../../service/lifecycle.mjs';
 
-const origin='http://127.0.0.1:4321';
+const port=Number(process.env.ROOM_PORT || 4321);
+const origin=serviceOrigin(port);
 const tokenFile=process.env.RALLUMI_TOKEN_FILE;
+const serviceRoot=fileURLToPath(new URL('../../service', import.meta.url));
+const pluginRoot=fileURLToPath(new URL('.', import.meta.url));
+const expectedIdentity=loadServiceIdentity(serviceRoot, path.join(pluginRoot, '.codex-plugin', 'plugin.json'));
 const resourceUri='ui://rallumi/preview-v5';
 const mimeType='text/html;profile=mcp-app';
 const resource={uri:resourceUri,name:'Rallumi',mimeType};
@@ -47,28 +54,29 @@ const writes=new Set([
 
 let service, starting, closing=false;
 const serviceEntry=new URL('../../service/server.mjs',import.meta.url);
-async function ensureService(headers) {
-  async function healthy() {
-    try {
-      const response=await fetch(origin+'/api/health',{headers,signal:AbortSignal.timeout(700)});
-      return response.ok && (await response.json()).app==='rallumi-preview';
-    } catch { return false; }
-  }
-  if (await healthy()) return;
+async function pluginToken() {
+  return (await readFile(tokenFile,'utf8')).trim();
+}
+async function ensureService() {
   if (closing) throw Error('Plugin is closing');
   starting ??= (async()=>{
-    if (!service) {
-      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
-      service=child;
-      const cleared=()=>{if(service===child) service=undefined;};
-      child.once('exit',cleared);
-      child.once('error',cleared);
-    }
-    for(let attempt=0;attempt<40;attempt++) {
-      if (await healthy()) return;
-      await delay(100);
-    }
-    throw Error('Rallumi did not start');
+    const token=await pluginToken();
+    await ensureCurrentService({
+      origin, port, token, expected: expectedIdentity,
+      hints: [serviceRoot, pluginRoot, 'Rallumi Preview'],
+      closing: () => closing,
+      start: async () => {
+        if (service) {
+          service.kill();
+          service=undefined;
+        }
+        const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
+        service=child;
+        const cleared=()=>{if(service===child) service=undefined;};
+        child.once('exit',cleared);
+        child.once('error',cleared);
+      }
+    });
   })().finally(()=>{starting=undefined;});
   await starting;
 }
@@ -90,9 +98,9 @@ async function relay(args) {
       (args.binary && (args.method!=='POST' || route!=='attachment'))) {
     throw rpcError(-32602,'该请求不属于 Rallumi 群聊');
   }
-  const options={method:args.method,signal:AbortSignal.timeout(25000),headers:new Headers()};
+  const options={method:args.method,signal:AbortSignal.timeout(25000),headers:new Headers({Connection:'close'})};
   try {
-    options.headers.set('Authorization','Bearer '+(await readFile(tokenFile,'utf8')).trim());
+    options.headers.set('Authorization','Bearer '+(await pluginToken()));
   } catch {
     return {status:503,type:'application/json',body:JSON.stringify({error:'请重新运行安装 Rallumi，修复本机连接'})};
   }
@@ -102,7 +110,7 @@ async function relay(args) {
     options.body=args.binary ? Buffer.from(args.body || '','base64') : args.body;
   }
   try {
-    await ensureService(options.headers);
+    await ensureService();
     const response=await fetch(target,options);
     const type=response.headers.get('content-type') || 'application/octet-stream';
     const binary=!type.startsWith('application/json');
