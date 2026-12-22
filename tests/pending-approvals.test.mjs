@@ -2,12 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod } from 'node:fs/promises';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { startService, waitFor } from './helpers.mjs';
+import { listOpenFiles, startService, waitFor } from './helpers.mjs';
 
-const execFileAsync = promisify(execFile);
 const fakeCodex = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
 await chmod(fakeCodex, 0o755);
 
@@ -16,8 +13,8 @@ function groupById(snapshot, id) {
 }
 
 async function sqliteHandles(pid) {
-  const listed = await execFileAsync('lsof', ['-p', String(pid)]);
-  return listed.stdout.split('\n').filter(line => line.includes('room.sqlite')).length;
+  const listed = await listOpenFiles(pid);
+  return listed.split('\n').filter(line => line.includes('room.sqlite')).length;
 }
 
 async function openWaitingGroup(service, name = 'WaitingGroup') {

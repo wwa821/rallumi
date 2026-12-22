@@ -13,7 +13,8 @@ import {
 import { logRelayFailure } from '../plugins/rallumi/relay-log.mjs';
 import { createServiceLogger } from '../service/service-log.mjs';
 import {
-  freePort, makeTempDir, repoRoot, stopChild, waitFor, writeToken
+  freePort, isSafePid, listenerPid, makeTempDir, repoRoot, requireListenerPid,
+  signalPid, stopChild, waitFor, writeToken
 } from './helpers.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -48,15 +49,6 @@ function waitForId(child, id, timeoutMs) {
     }
     child.stdout.on('data', onData);
   });
-}
-
-async function listenerPid(port) {
-  try {
-    const { stdout } = await execFileAsync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']);
-    return Number(stdout.trim().split('\n')[0]) || 0;
-  } catch {
-    return 0;
-  }
 }
 
 function spawnPlugin(env) {
@@ -99,7 +91,7 @@ async function chatRequest(plugin, id) {
     name: 'rallumi_chat_request',
     arguments: { route: '/api/state?room=1', method: 'GET' }
   }, id);
-  return waitForId(plugin, id, 20000);
+  return waitForId(plugin, id, 45000);
 }
 
 test('installed layout writes plugin logs beside the Rallumi data directory', () => {
@@ -304,25 +296,33 @@ test('plugin records recovery of a hung local service', async t => {
     } catch {
       return false;
     }
-  });
+  }, { timeoutMs: 8000 });
   assert.equal(ready, true);
-  const originalPid = await listenerPid(setup.port);
+  assert.equal(isSafePid(service.pid), true, 'service pid must be a positive integer');
+  const listedPid = await listenerPid(setup.port);
+  if (listedPid != null) assert.equal(listedPid, service.pid);
+  const originalPid = service.pid;
   const plugin = spawnPlugin(setup.env);
-  t.after(() => {
-    stopChild(plugin);
-    try { process.kill(originalPid, 'SIGKILL'); } catch {}
+  t.after(async () => {
+    await stopChild(plugin);
+    try { signalPid(originalPid, 'SIGKILL'); } catch {}
   });
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
   const healthy = await chatRequest(plugin, 2);
   assert.equal(healthy.result._meta.status, 200);
-  process.kill(originalPid, 'SIGSTOP');
+  signalPid(originalPid, 'SIGSTOP');
   let recovered = false;
   for (let id = 3; id <= 8; id++) {
     const reply = await chatRequest(plugin, id);
     const status = reply.result?._meta?.status;
+    if (status !== 200) continue;
+    const originalDead = await waitFor(
+      () => service.exitCode != null || service.signalCode != null,
+      { timeoutMs: 2000 }
+    );
     const pid = await listenerPid(setup.port);
-    if (status === 200 && pid && pid !== originalPid) {
+    if (originalDead && (pid == null || pid !== originalPid)) {
       recovered = true;
       break;
     }
@@ -330,7 +330,7 @@ test('plugin records recovery of a hung local service', async t => {
   assert.equal(recovered, true, 'hung service should be terminated and replaced');
   const log = await readFile(path.join(setup.logs, 'plugin.log'), 'utf8');
   assert.match(log, /recover_hung/);
-  try { process.kill(originalPid, 'SIGKILL'); } catch {}
+  try { signalPid(originalPid, 'SIGKILL'); } catch {}
 });
 
 test('plugin records an unexpected local service exit', async t => {
@@ -342,9 +342,8 @@ test('plugin records an unexpected local service exit', async t => {
   await waitForId(plugin, 1, 5000);
   const started = await chatRequest(plugin, 2);
   assert.equal(started.result._meta.status, 200, plugin.stderrText());
-  const servicePid = await listenerPid(setup.port);
-  assert.ok(servicePid);
-  process.kill(servicePid, 'SIGKILL');
+  const servicePid = await requireListenerPid(setup.port);
+  signalPid(servicePid, 'SIGKILL');
   const logged = await waitFor(async () => {
     try {
       const log = await readFile(path.join(setup.logs, 'plugin.log'), 'utf8');

@@ -1,11 +1,16 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createServer } from 'node:net';
+import { createServer, connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
+
+const execFileAsync = promisify(execFile);
+const lsofCandidates = ['lsof', '/usr/sbin/lsof', '/usr/bin/lsof'];
 
 export const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 export const serviceRoot = path.join(repoRoot, 'service');
@@ -42,6 +47,74 @@ export async function waitFor(predicate, { timeoutMs = 4000, intervalMs = 50 } =
   return predicate();
 }
 
+export function isSafePid(pid) {
+  return Number.isInteger(pid) && pid > 0;
+}
+
+export function signalPid(pid, signal) {
+  if (!isSafePid(pid)) {
+    throw new Error('refusing to signal unsafe pid: ' + pid);
+  }
+  process.kill(pid, signal);
+}
+
+async function execLsof(args) {
+  let lastError;
+  for (const binary of lsofCandidates) {
+    if (binary !== 'lsof' && !existsSync(binary)) continue;
+    try {
+      return await execFileAsync(binary, args, { timeout: 3000 });
+    } catch (error) {
+      lastError = error;
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+  }
+  const missing = lastError || new Error('lsof is not available');
+  missing.code = missing.code || 'ENOENT';
+  throw missing;
+}
+
+export async function listenerPid(port) {
+  try {
+    const { stdout } = await execLsof(['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']);
+    const pid = Number(String(stdout).trim().split('\n')[0]);
+    return isSafePid(pid) ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function requireListenerPid(port) {
+  const pid = await listenerPid(port);
+  if (!isSafePid(pid)) {
+    throw new Error('could not determine listener pid for port ' + port);
+  }
+  return pid;
+}
+
+export async function listOpenFiles(pid) {
+  if (!isSafePid(pid)) {
+    throw new Error('refusing to inspect unsafe pid: ' + pid);
+  }
+  const { stdout } = await execLsof(['-p', String(pid)]);
+  return stdout;
+}
+
+export async function portIsListening(port, host = '127.0.0.1') {
+  return await new Promise(resolve => {
+    const socket = connect({ port, host });
+    const finish = open => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(open);
+    };
+    socket.setTimeout(300, () => finish(false));
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
+}
+
 export function spawnService({ port, dataDir, tokenFile, workspace }) {
   const child = spawn(process.execPath, [path.join(serviceRoot, 'server.mjs')], {
     env: {
@@ -63,13 +136,19 @@ export function spawnService({ port, dataDir, tokenFile, workspace }) {
 }
 
 export async function stopChild(child) {
-  if (!child || child.exitCode !== null) return;
-  child.kill('SIGTERM');
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  try { child.kill('SIGTERM'); } catch {}
   const exited = await Promise.race([
-    new Promise(resolve => child.once('exit', resolve)),
+    new Promise(resolve => child.once('exit', () => resolve(true))),
     delay(2000).then(() => false)
   ]);
-  if (exited === false && child.exitCode === null) child.kill('SIGKILL');
+  if (exited === false && child.exitCode === null && child.signalCode === null) {
+    try { child.kill('SIGKILL'); } catch {}
+    await Promise.race([
+      new Promise(resolve => child.once('exit', resolve)),
+      delay(1000)
+    ]);
+  }
 }
 
 export async function authorizedFetch(origin, token, route, options = {}) {

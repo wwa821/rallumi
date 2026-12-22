@@ -5,12 +5,8 @@ import { mkdtemp, mkdir, writeFile, utimes, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { cleanupOrphanedAttachments, storeAttachment } from '../service/attachments.mjs';
-import { startService } from './helpers.mjs';
-
-const execFileAsync = promisify(execFile);
+import { listOpenFiles, startService } from './helpers.mjs';
 
 async function exists(file) {
   try {
@@ -76,16 +72,16 @@ test('archiving a room releases its in-memory SQLite handle', async t => {
   const opened = await service.request('/api/state?room=' + roomId);
   assert.equal(opened.json.roomId, roomId);
 
-  const before = await execFileAsync('lsof', ['-p', String(service.child.pid)]);
-  const beforeCount = before.stdout.split('\n').filter(line => line.includes('room.sqlite')).length;
+  const before = await listOpenFiles(service.child.pid);
+  const beforeCount = before.split('\n').filter(line => line.includes('room.sqlite')).length;
   assert.ok(beforeCount >= 2, 'expected service and room SQLite handles, got ' + beforeCount);
 
   const archived = await service.request('/api/group/archive?room=' + roomId, { method: 'POST', body: {} });
   assert.equal(archived.response.status, 200);
 
   await new Promise(resolve => setTimeout(resolve, 100));
-  const after = await execFileAsync('lsof', ['-p', String(service.child.pid)]);
-  const afterCount = after.stdout.split('\n').filter(line => line.includes('room.sqlite')).length;
+  const after = await listOpenFiles(service.child.pid);
+  const afterCount = after.split('\n').filter(line => line.includes('room.sqlite')).length;
   assert.ok(afterCount < beforeCount, 'archived room SQLite handle should be released: before=' + beforeCount + ' after=' + afterCount);
 
   const restored = await service.request('/api/group/restore?room=' + roomId, { method: 'POST', body: {} });

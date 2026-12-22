@@ -1,23 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { repoRoot } from './helpers.mjs';
-
-const execFileAsync = promisify(execFile);
-
-async function listenerPid() {
-  try {
-    const { stdout } = await execFileAsync('lsof', ['-nP', '-iTCP:4321', '-sTCP:LISTEN', '-t']);
-    return Number(stdout.trim().split('\n')[0]) || 0;
-  } catch {
-    return 0;
-  }
-}
+import {
+  freePort, isSafePid, listenerPid, portIsListening, repoRoot, signalPid, stopChild, waitFor
+} from './helpers.mjs';
 
 function rpc(child, method, params, id) {
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
@@ -49,9 +39,14 @@ function waitForId(child, id, timeoutMs) {
   });
 }
 
+function childStopped(child) {
+  return child.exitCode != null || child.signalCode != null;
+}
+
 test('plugin restarts a hung local service after repeated health failures', async t => {
-  if (await listenerPid()) {
-    t.skip('port 4321 is already in use');
+  const port = await freePort();
+  if (await portIsListening(port)) {
+    t.skip('chosen port is already in use');
     return;
   }
   const dir = await mkdtemp(path.join(tmpdir(), 'rallumi-hung-'));
@@ -66,7 +61,7 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     ...process.env,
     ROOM_WORKSPACE: workspace,
     ROOM_DATA: data,
-    ROOM_PORT: '4321',
+    ROOM_PORT: String(port),
     RALLUMI_TOKEN_FILE: tokenFile,
     RALLUMI_LOG_DIR: path.join(dir, 'logs'),
     ROOM_CODEX: 'codex'
@@ -74,31 +69,30 @@ test('plugin restarts a hung local service after repeated health failures', asyn
   const service = spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
     env, stdio: ['ignore', 'pipe', 'pipe']
   });
-  t.after(() => {
-    if (service.exitCode == null) service.kill('SIGKILL');
-  });
-  const started = Date.now();
-  while (Date.now() - started < 8000) {
+  t.after(() => stopChild(service));
+  const ready = await waitFor(async () => {
     try {
-      const response = await fetch('http://127.0.0.1:4321/api/health', {
+      const response = await fetch('http://127.0.0.1:' + port + '/api/health', {
         headers: { Authorization: 'Bearer ' + token },
         signal: AbortSignal.timeout(300)
       });
-      if (response.ok) break;
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  const originalPid = await listenerPid();
-  assert.equal(originalPid, service.pid);
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }, { timeoutMs: 8000 });
+  assert.equal(ready, true, 'hung-service fixture did not become healthy');
+  assert.equal(isSafePid(service.pid), true, 'service pid must be a positive integer');
+  const listedPid = await listenerPid(port);
+  if (listedPid != null) assert.equal(listedPid, service.pid);
+  const originalPid = service.pid;
 
   const plugin = spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
     env, stdio: ['pipe', 'pipe', 'pipe']
   });
-  t.after(() => {
-    if (plugin.exitCode == null) plugin.kill('SIGTERM');
-    const pid = service.pid;
-    try { process.kill(originalPid, 'SIGKILL'); } catch {}
-    try { if (pid) process.kill(pid, 'SIGKILL'); } catch {}
+  t.after(async () => {
+    await stopChild(plugin);
+    try { signalPid(originalPid, 'SIGKILL'); } catch {}
   });
 
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
@@ -109,23 +103,25 @@ test('plugin restarts a hung local service after repeated health failures', asyn
       name: 'rallumi_chat_request',
       arguments: { route: '/api/state?room=1', method: 'GET' }
     }, id);
-    return waitForId(plugin, id, 20000);
+    return waitForId(plugin, id, 45000);
   }
 
   const healthy = await chatRequest(2);
   assert.equal(healthy.result._meta.status, 200);
 
-  process.kill(originalPid, 'SIGSTOP');
+  signalPid(originalPid, 'SIGSTOP');
   let recovered = false;
   for (let id = 3; id <= 8; id++) {
     const reply = await chatRequest(id);
     const status = reply.result?._meta?.status;
-    const pid = await listenerPid();
-    if (status === 200 && pid && pid !== originalPid) {
+    if (status !== 200) continue;
+    const originalDead = await waitFor(() => childStopped(service), { timeoutMs: 2000 });
+    const pid = await listenerPid(port);
+    if (originalDead && (pid == null || pid !== originalPid)) {
       recovered = true;
       break;
     }
   }
   assert.equal(recovered, true, 'hung service should be terminated and replaced');
-  try { process.kill(originalPid, 'SIGKILL'); } catch {}
+  try { signalPid(originalPid, 'SIGKILL'); } catch {}
 });

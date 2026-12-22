@@ -11,7 +11,7 @@
     "sync:version": "node scripts/sync-version.mjs",
     "build:panel": "node scripts/sync-version.mjs && node plugins/rallumi/build-panel.mjs",
     "check:panel": "node scripts/sync-version.mjs --check && node plugins/rallumi/build-panel.mjs --check",
-    "test": "node --test tests/*.test.mjs scripts/*.test.mjs"
+    "test": "node --test --test-timeout=120000 tests/*.test.mjs scripts/*.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

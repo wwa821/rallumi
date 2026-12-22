@@ -146,9 +146,13 @@ function removeKnownEntry(base, name) {
 }
 
 function listenerPids(port) {
-  const result = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { encoding: 'utf8' });
-  if (result.status !== 0 || !result.stdout) return [];
-  return [...new Set(result.stdout.split(/\s+/).map(value => Number(value)).filter(pid => Number.isInteger(pid) && pid > 0))];
+  for (const binary of ['lsof', '/usr/sbin/lsof', '/usr/bin/lsof']) {
+    const result = spawnSync(binary, ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { encoding: 'utf8', timeout: 2000 });
+    if (result.error?.code === 'ENOENT') continue;
+    if (result.status !== 0 || !result.stdout) return [];
+    return [...new Set(result.stdout.split(/\s+/).map(value => Number(value)).filter(pid => Number.isInteger(pid) && pid > 0))];
+  }
+  return [];
 }
 
 function processCommand(pid) {
