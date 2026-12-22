@@ -1,12 +1,17 @@
 import { fork } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { loadServiceIdentity } from '../../service/identity.mjs';
-import { ensureCurrentService, serviceOrigin } from '../../service/lifecycle.mjs';
+import {
+  ensureCurrentService, inspectRunningService, portIsOpen, serviceOrigin, stopRallumiService
+} from '../../service/lifecycle.mjs';
 import { version } from '../../service/version.mjs';
 import { logRelayFailure } from './relay-log.mjs';
+
+const hungHealthLimit = 3;
 
 const port=Number(process.env.ROOM_PORT || 4321);
 const origin=serviceOrigin(port);
@@ -54,31 +59,92 @@ const writes=new Set([
   'native-queue/cancel','native-queue/stop-sync','attachment','file/open'
 ]);
 
-let service, starting, closing=false;
+let service, starting, closing=false, healthFailures=0;
 const serviceEntry=new URL('../../service/server.mjs',import.meta.url);
+const serviceHints=[serviceRoot, pluginRoot, 'Rallumi Preview'];
 async function pluginToken() {
   return (await readFile(tokenFile,'utf8')).trim();
 }
+function serviceAlive(child=service) {
+  return !!child && child.exitCode==null && child.signalCode==null;
+}
+async function currentService(token) {
+  return inspectRunningService({ origin, token, expected: expectedIdentity });
+}
+async function waitUntilCurrent(token, attempts) {
+  for (let attempt=0; attempt<attempts; attempt++) {
+    if ((await currentService(token)).state==='current') return true;
+    await delay(100);
+  }
+  return (await currentService(token)).state==='current';
+}
+async function recoverHungService(token) {
+  const child=service;
+  if (serviceAlive(child)) {
+    child.kill('SIGTERM');
+    const exited=await Promise.race([
+      new Promise(resolve=>child.once('exit',()=>resolve(true))),
+      delay(1500).then(()=>false)
+    ]);
+    if (!exited && serviceAlive(child)) child.kill('SIGKILL');
+    if (service===child) service=undefined;
+  }
+  await stopRallumiService({ port, token, hints: serviceHints, requireStopped: false });
+  healthFailures=0;
+  await delay(100);
+}
+async function startCurrentService(token) {
+  await ensureCurrentService({
+    origin, port, token, expected: expectedIdentity,
+    hints: serviceHints,
+    closing: () => closing,
+    start: async () => {
+      if (service) {
+        service.kill();
+        service=undefined;
+      }
+      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
+      service=child;
+      const cleared=()=>{if(service===child) service=undefined;};
+      child.once('exit',cleared);
+      child.once('error',cleared);
+    }
+  });
+}
 async function ensureService() {
   if (closing) throw Error('Plugin is closing');
+  const token=await pluginToken();
+  if ((await currentService(token)).state==='current') {
+    healthFailures=0;
+    return;
+  }
+  if (starting) {
+    await starting;
+    return;
+  }
   starting ??= (async()=>{
-    const token=await pluginToken();
-    await ensureCurrentService({
-      origin, port, token, expected: expectedIdentity,
-      hints: [serviceRoot, pluginRoot, 'Rallumi Preview'],
-      closing: () => closing,
-      start: async () => {
-        if (service) {
-          service.kill();
-          service=undefined;
-        }
-        const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
-        service=child;
-        const cleared=()=>{if(service===child) service=undefined;};
-        child.once('exit',cleared);
-        child.once('error',cleared);
+    const latest=await currentService(token);
+    if (latest.state==='current') {
+      healthFailures=0;
+      return;
+    }
+    if (latest.state==='stale' || latest.state==='unauthorized') {
+      healthFailures=0;
+      await startCurrentService(token);
+      return;
+    }
+    const occupied=serviceAlive() || await portIsOpen(port);
+    if (occupied) {
+      if (await waitUntilCurrent(token, 8)) {
+        healthFailures=0;
+        return;
       }
-    });
+      healthFailures++;
+      if (healthFailures<hungHealthLimit) throw Error('Rallumi did not start');
+      await recoverHungService(token);
+    }
+    await startCurrentService(token);
+    healthFailures=0;
   })().finally(()=>{starting=undefined;});
   await starting;
 }
