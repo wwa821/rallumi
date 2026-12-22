@@ -2,6 +2,7 @@ import { t, diagnostic, language, setLanguage } from './i18n.js';
 import { copyText, flashButtonLabel, markdownBody } from './markdown.js?v=open-output';
 import { mountOrganization } from './organization.js?v=member-roster-selection';
 import { everyoneMention, searchRank } from './mentions.js';
+import { createComposerDraftStore } from './composer-drafts.js';
 const $=id=>document.getElementById(id);
 const productName=$('product-name').textContent;
 const transport=globalThis.rallumiTransport;
@@ -16,6 +17,8 @@ const pendingSends = new Map();
 const attachmentsByRoom = new Map();
 const skillsByRoom = new Map();
 const tasksByRoom = new Map();
+const composerDrafts = createComposerDraftStore();
+let persistTimer;
 let taskEditor, taskViewKey;
 let profileDraft, settingsMember, settingsRequest = 0, skillRequest = 0, skillOptions = [];
 let selectedSkill, skillLoading = false, skillError = '';
@@ -127,6 +130,7 @@ function mention(name, range = mentionRange) {
     if (!space && /^[ \t]/u.test(suffix)) input.setSelectionRange(input.selectionEnd+1,input.selectionEnd+1);
   }
   input.focus({preventScroll:true});
+  persistComposer();
   controls();
 }
 function closeMentions() {
@@ -841,6 +845,7 @@ $('guide-insert').onclick=()=>{
   input.value=$('guide-example').textContent;
   $('guide').close();
   input.focus({preventScroll:true});
+  persistComposer();
   controls();
 };
 $('guide-members').onclick=()=>{
@@ -872,13 +877,57 @@ $('group-settings-form').onsubmit=async event=>{
     $('group-settings-status').textContent=diagnostic(error.message);
   } finally { save.disabled=false; }
 };
+function snapshotComposer(id = roomId) {
+  return {
+    text: id === roomId ? $('message').value : (drafts.get(id) || ''),
+    replyTo: repliesByRoom.get(id) || null,
+    skill: skillsByRoom.get(id) || null
+  };
+}
+function persistComposer(id = roomId) {
+  if (id === roomId) {
+    clearTimeout(persistTimer);
+    drafts.set(id, $('message').value);
+  }
+  return composerDrafts.save(id, snapshotComposer(id));
+}
+function persistComposerSoon() {
+  drafts.set(roomId, $('message').value);
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => persistComposer(), 120);
+}
+function restoreComposer(id) {
+  const saved = composerDrafts.load(id);
+  if (!saved) {
+    if (!drafts.has(id)) drafts.set(id, '');
+    return;
+  }
+  drafts.set(id, saved.text || '');
+  if (saved.replyTo) repliesByRoom.set(id, saved.replyTo);
+  else repliesByRoom.delete(id);
+  if (saved.skill) skillsByRoom.set(id, saved.skill);
+  else skillsByRoom.delete(id);
+}
+function hydrateComposerDrafts() {
+  const rooms = composerDrafts.loadAll();
+  for (const [id, draft] of Object.entries(rooms)) {
+    const room = Number(id);
+    drafts.set(room, draft.text || '');
+    if (draft.replyTo) repliesByRoom.set(room, draft.replyTo);
+    if (draft.skill) skillsByRoom.set(room, draft.skill);
+  }
+}
 function openGroup(id, {openMembers=false}={}) {
-  if (stream) drafts.set(roomId, $('message').value);
+  if (stream) {
+    drafts.set(roomId, $('message').value);
+    persistComposer(roomId);
+  }
   stream?.close();
   setNewMessageCount(0);
   roomId = id;
   connected = false;
   state = null;
+  restoreComposer(id);
   renderReplyDraft();
   historyCount = -1;
   closeMentions();
@@ -892,6 +941,7 @@ function openGroup(id, {openMembers=false}={}) {
   renderTasks();
   memberKey = '';
   $('message').value = drafts.get(id) || '';
+  renderReplyDraft();
   renderDraftFiles();
   $('room-member-count').textContent = '';
   $('status').textContent = t('正在连接');
@@ -1039,6 +1089,7 @@ function jumpToQuote(id) {
 }
 $('cancel-reply').onclick=()=>{
   repliesByRoom.delete(roomId);
+  persistComposer();
   renderReplyDraft();
   $('message').focus();
 };
@@ -1073,6 +1124,7 @@ function messageActions(message,id) {
   reply.setAttribute('aria-label',reply.title);
   reply.onclick=()=>{
     repliesByRoom.set(id,message.id);
+    persistComposer();
     renderReplyDraft();
     $('message').focus({preventScroll:true});
   };
@@ -1110,7 +1162,9 @@ $('hide-message').onclick=()=>removeMessage(false);
 $('reset-message').onclick=()=>removeMessage(true);
 $('close-remove-message').onclick=()=>$('remove-message').close();
 updateLanguage('en');
+hydrateComposerDrafts();
 openGroup(roomId);
+addEventListener('pagehide',()=>persistComposer());
 function draftFiles(id = roomId) {
   if (!attachmentsByRoom.has(id)) attachmentsByRoom.set(id,[]);
   return attachmentsByRoom.get(id);
@@ -1136,7 +1190,7 @@ function renderDraftFiles() {
     const remove = el('button','','×');
     remove.type = 'button';
     remove.setAttribute('aria-label',t('移除待发送 Skill'));
-    remove.onclick = () => { skillsByRoom.delete(roomId); renderDraftFiles(); controls(); };
+    remove.onclick = () => { skillsByRoom.delete(roomId); persistComposer(); renderDraftFiles(); controls(); };
     const edit = el('button','skill-edit',skillCaption(skill));
     edit.type = 'button';
     edit.setAttribute('aria-label',t('编辑 {0}',skillCaption(skill)));
@@ -1214,11 +1268,17 @@ $('compose').onsubmit=async e=>{
     if (repliesByRoom.get(id)===replyTo) repliesByRoom.delete(id);
     renderReplyDraft();
     if (skillsByRoom.get(id)===skill) skillsByRoom.delete(id);
+    persistComposer(id);
     renderDraftFiles();
   } catch(e){
     pendingSends.delete(id);
+    persistComposer(id);
     if (roomId===id) { renderPendingSend();fail(e); }
   }finally{sending=false;controls();}
+};
+$('fix-input').onclick=()=>{
+  persistComposer();
+  location.reload();
 };
 function optionsInto(id, items, fallback, value) {
   const select = $(id);
@@ -1705,6 +1765,7 @@ $('apply-skill').onclick = () => {
   const targets = skillMembers();
   if (!skill || !targets.length) return;
   skillsByRoom.set(roomId,{id:skill.id,name:skill.name,targets});
+  persistComposer();
   renderDraftFiles();
   controls();
   $('skill-dialog').close();
@@ -1717,6 +1778,7 @@ composerInput.addEventListener('compositionstart',()=>{
   closeMentions();
 });
 composerInput.oninput = event => {
+  persistComposerSoon();
   if (composingMessage || event.isComposing) return;
   controls();
   showMentions();
@@ -1724,6 +1786,7 @@ composerInput.oninput = event => {
 composerInput.addEventListener('compositionend',()=>{
   composingMessage=false;
   compositionEndedAt=performance.now();
+  persistComposer();
   controls();
   if (document.activeElement===composerInput) showMentions();
 });
@@ -1731,6 +1794,7 @@ composerInput.onclick = showMentions;
 composerInput.onblur = () => {
   composingMessage=false;
   compositionEndedAt=-Infinity;
+  persistComposer();
   closeMentions();
 };
 function isComposerInputMethodKey(event) {
@@ -1781,6 +1845,7 @@ $('mention-open').onclick = () => {
   if (!/[@＠][\p{L}\p{N}_-]*$/u.test(prefix)) {
     input.setRangeText(prefix && !/\s$/.test(prefix) ? ' @' : '@',input.selectionStart,input.selectionEnd,'end');
   }
+  persistComposer();
   showMentions();
   controls();
 };

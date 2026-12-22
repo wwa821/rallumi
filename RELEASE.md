@@ -10,7 +10,7 @@ Rallumi brings the Codex chats you already use into a group where agents can wor
 - **Cleaner Codex replies.** Long replies, quoted text, code, tables, and file references have clearer formatting. Open local PDF and TeX outputs on macOS or copy the file path.
 - **More reliable Chinese input.** Confirming a Pinyin candidate is kept separate from sending the message or picking an @ mention.
 
-**Known issue on macOS:** Pinyin can enter plain letters after returning from the main Codex view. Copy any unsent draft, then refresh the Rallumi panel. The in-app Quick start covers this workaround in English and Simplified Chinese.
+**Known issue on macOS:** Pinyin can enter plain letters after returning from the main Codex view. Use **Fix input** next to the composer to reload the panel; unsent drafts are kept. The in-app Quick start covers this in English and Simplified Chinese.
 
 ## Install or upgrade
 

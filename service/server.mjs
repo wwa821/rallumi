@@ -109,7 +109,7 @@ const files={
   '/i18n.js':['i18n.js','text/javascript'],
   '/translations.js':['translations.js','text/javascript'],
   '/mentions.js':['mentions.js','text/javascript'],
-  '/markdown.js':['markdown.js','text/javascript'],'/vendor/markdown-it.mjs':['vendor/markdown-it.mjs','text/javascript'],'/':['index.html','text/html'],'/ui.js':['ui.js','text/javascript'],'/organization.js':['organization.js','text/javascript'],'/style.css':['style.css','text/css']};
+  '/markdown.js':['markdown.js','text/javascript'],'/vendor/markdown-it.mjs':['vendor/markdown-it.mjs','text/javascript'],'/':['index.html','text/html'],'/ui.js':['ui.js','text/javascript'],'/organization.js':['organization.js','text/javascript'],'/composer-drafts.js':['composer-drafts.js','text/javascript'],'/style.css':['style.css','text/css']};
 const placementsInFlight = new Set();
 function assertRoomIdle(room) {
   room.assertIdle();
