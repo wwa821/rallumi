@@ -50,6 +50,13 @@ function waitForId(child, id, timeoutMs) {
   });
 }
 
+async function stopPlugin(plugin) {
+  if (!plugin) return;
+  try { plugin.stdin.end(); } catch {}
+  await stopChild(plugin);
+}
+
+
 function spawnPlugin(env) {
   const child = spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
     env, stdio: ['pipe', 'pipe', 'pipe']
@@ -203,12 +210,12 @@ test('unwritable plugin log directory does not throw or change relay logging', a
   }
 });
 
-test('plugin process records relay and start failures without changing Codex replies', async t => {
+test('plugin process records relay and start failures without changing Codex replies', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-start-fail-');
   const setup = await pluginEnv(dir);
   await writeFile(setup.env.RALLUMI_TOKEN_FILE, 'not-a-valid-token\n', { mode: 0o600 });
   const plugin = spawnPlugin(setup.env);
-  t.after(() => stopChild(plugin));
+  t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
   const reply = await chatRequest(plugin, 2);
@@ -225,7 +232,7 @@ test('plugin process records relay and start failures without changing Codex rep
   assert.equal(existsSync(realPluginLog), realPluginLogExisted);
 });
 
-test('plugin records replacement of an outdated local service', async t => {
+test('plugin records replacement of an outdated local service', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-stale-');
   const setup = await pluginEnv(dir);
   const stale = spawn(process.execPath, ['--input-type=module', '-e', `
@@ -254,6 +261,7 @@ test('plugin records replacement of an outdated local service', async t => {
     server.listen(${setup.port}, '127.0.0.1');
   `, path.join(repoRoot, 'service/server.mjs')], { stdio: ['ignore', 'ignore', 'inherit'] });
   t.after(() => stopChild(stale));
+
   const staleReady = await waitFor(async () => {
     try {
       const response = await fetch('http://127.0.0.1:' + setup.port + '/api/health', {
@@ -267,7 +275,7 @@ test('plugin records replacement of an outdated local service', async t => {
   });
   assert.equal(staleReady, true);
   const plugin = spawnPlugin(setup.env);
-  t.after(() => stopChild(plugin));
+  t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
   const reply = await chatRequest(plugin, 2);
@@ -278,7 +286,7 @@ test('plugin records replacement of an outdated local service', async t => {
   assert.equal(log.includes(setup.token), false);
 });
 
-test('plugin records recovery of a hung local service', async t => {
+test('plugin records recovery of a hung local service', { timeout: 60000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-hung-');
   const setup = await pluginEnv(dir);
   const service = spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
@@ -301,7 +309,7 @@ test('plugin records recovery of a hung local service', async t => {
   const originalPid = service.pid;
   const plugin = spawnPlugin(setup.env);
   t.after(async () => {
-    await stopChild(plugin);
+    await stopPlugin(plugin);
     try { signalPid(originalPid, 'SIGKILL'); } catch {}
   });
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
@@ -329,11 +337,11 @@ test('plugin records recovery of a hung local service', async t => {
   try { signalPid(originalPid, 'SIGKILL'); } catch {}
 });
 
-test('plugin records an unexpected local service exit', async t => {
+test('plugin records an unexpected local service exit', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-exit-');
   const setup = await pluginEnv(dir);
   const plugin = spawnPlugin(setup.env);
-  t.after(() => stopChild(plugin));
+  t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
   const started = await chatRequest(plugin, 2);
@@ -364,14 +372,14 @@ test('plugin records an unexpected local service exit', async t => {
   assert.equal(log.includes(setup.token), false);
 });
 
-test('plugin process keeps Codex replies when the log directory is unwritable', async t => {
+test('plugin process keeps Codex replies when the log directory is unwritable', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-log-fail-');
   const setup = await pluginEnv(dir);
   const blocked = path.join(dir, 'blocked-logs');
   await writeFile(blocked, 'blocked');
   setup.env.RALLUMI_LOG_DIR = blocked;
   const plugin = spawnPlugin(setup.env);
-  t.after(() => stopChild(plugin));
+  t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
   const reply = await chatRequest(plugin, 2);
@@ -379,7 +387,7 @@ test('plugin process keeps Codex replies when the log directory is unwritable', 
   assert.equal(plugin.exitCode, null);
 });
 
-test('read-only plugin log directory does not crash the plugin', async t => {
+test('read-only plugin log directory does not crash the plugin', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-readonly-');
   const setup = await pluginEnv(dir);
   await mkdir(setup.logs, { recursive: true });
@@ -387,7 +395,7 @@ test('read-only plugin log directory does not crash the plugin', async t => {
   const plugin = spawnPlugin(setup.env);
   t.after(async () => {
     await chmod(setup.logs, 0o700).catch(() => {});
-    await stopChild(plugin);
+    await stopPlugin(plugin);
   });
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
