@@ -15,7 +15,27 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Run npm test
+        run: |
+          set -u
+          node --test --test-timeout=90000 --test-force-exit --test-reporter=spec tests/*.test.mjs scripts/*.test.mjs &
+          pid=$!
+          elapsed=0
+          while kill -0 "$pid" 2>/dev/null; do
+            if [ "$elapsed" -ge 180 ]; then
+              echo "npm test still running after ${elapsed}s; processes:"
+              ps -ax -o pid,ppid,stat,etime,command
+              kill "$pid" 2>/dev/null || true
+              sleep 2
+              kill -9 "$pid" 2>/dev/null || true
+              wait "$pid" || true
+              exit 1
+            fi
+            sleep 5
+            elapsed=$((elapsed + 5))
+          done
+          wait "$pid"
+          exit $?
       - run: node scripts/check-i18n.mjs
       - run: npm run check:panel
       - name: Syntax-check installer and modules
