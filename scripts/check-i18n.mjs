@@ -16,12 +16,12 @@ const diagnosticPatterns = Object.keys(english).filter(key => key.includes('{0}'
 
 export function hasEnglish(message) {
   if (typeof message !== 'string' || !message) return false;
-  if (translated(message)) return true;
+  if (translated(message) || diagnosticPatterns.some(pattern => pattern.test(message))) return true;
   if (message.includes(' · ')) {
     const detail = message.slice(message.indexOf(' · ') + 3);
-    if (translated(detail)) return true;
+    if (translated(detail) || diagnosticPatterns.some(pattern => pattern.test(detail))) return true;
   }
-  return diagnosticPatterns.some(pattern => pattern.test(message));
+  return false;
 }
 
 function translated(message) {
@@ -63,6 +63,9 @@ function extractQuoted(source, pattern) {
 
 function completeDiagnostic(value) {
   if (value === '未找到成员 @') return '未找到成员 @Ada。请在成员名后加空格';
+  if (value === '不能向自己派工：') return '不能向自己派工：Coordinator';
+  if (value === '群里没有成员「') return '群里没有成员「Ada」';
+  if (value === '本轮已经向「') return '本轮已经向「Ada」提问过';
   if (value === 'Codex 连接已关闭（') return 'Codex 连接已关闭（1）';
   if (value.endsWith('：') || value.endsWith(':')) return value + 'detail';
   return value;
@@ -99,6 +102,7 @@ function diagnosticStrings() {
       if (source.includes("'未返回可用结果'")) values.push('未返回可用结果');
       if (source.includes("'原会话的这一轮'")) values.push('原会话的这一轮已中断。', '原会话的这一轮未完成。');
       if (source.includes("'未找到成员 @'")) values.push('未找到成员 @Ada。请在成员名后加空格');
+      if (source.includes('已在本次派工链中，未重复投递')) values.push('「Ada」已在本次派工链中，未重复投递');
       if (source.includes("'无法读取 Skill：'")) values.push('无法读取 Skill：detail');
     }
     if (file.endsWith('server.mjs') && source.includes("'无法读取 Skill：'")) values.push('无法读取 Skill：detail');

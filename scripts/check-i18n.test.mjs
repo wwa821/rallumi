@@ -15,4 +15,10 @@ test('known UI and diagnostic strings resolve to English', () => {
   assert.equal(hasEnglish('Codex 连接已关闭（1）'), true);
   assert.equal(hasEnglish('Codex 插件连接超时'), true);
   assert.equal(hasEnglish('未找到成员 @Ada。请在成员名后加空格'), true);
+  assert.equal(hasEnglish('讨论已暂停，未投递派工'), true);
+  assert.equal(hasEnglish('不能向自己派工：Coordinator'), true);
+  assert.equal(hasEnglish('群里没有成员「Ada」'), true);
+  assert.equal(hasEnglish('「Ada」已在本次派工链中，未重复投递'), true);
+  assert.equal(hasEnglish('本轮已经向「Ada」提问过'), true);
+  assert.equal(hasEnglish('Coordinator · 群里没有成员「Ada」'), true);
 });

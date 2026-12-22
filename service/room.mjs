@@ -691,10 +691,19 @@ export class Room {
   ask(name,r,recipients,question) {
     const targets=[...new Set(Array.isArray(recipients) ? recipients : [recipients])];
     const prior=r.asked || [];
-    const unavailable=targets.some(target=>target===name || r.job.chain.includes(target) ||
-      !this.data.members.some(member=>member.name===target) || prior.some(request=>request.targets.includes(target)));
-    if (r.cancel || this.paused || r.job.depth>=3 || !targets.length || unavailable ||
-        typeof question!=='string' || !question.trim()) throw Error('无法投递，请检查成员名、重复提问或讨论深度');
+    if (this.paused) throw Error('讨论已暂停，未投递派工');
+    if (r.cancel) throw Error('本轮已取消，未投递派工');
+    if (r.job.depth>=3) throw Error('讨论深度已达上限（3 层），未继续派工');
+    if (!targets.length || typeof question!=='string' || !question.trim()) {
+      throw Error('无法识别派工，请填写成员名和具体问题');
+    }
+    for (const target of targets) {
+      if (typeof target!=='string' || !target.trim()) throw Error('无法识别派工，请填写成员名和具体问题');
+      if (target===name) throw Error('不能向自己派工：'+name);
+      if (!this.data.members.some(member=>member.name===target)) throw Error('群里没有成员「'+target+'」');
+      if (r.job.chain.includes(target)) throw Error('「'+target+'」已在本次派工链中，未重复投递');
+      if (prior.some(request=>request.targets.includes(target))) throw Error('本轮已经向「'+target+'」提问过');
+    }
     r.asked=[...prior,{targets,question:question.trim().slice(0,6000)}];
   }
   finish(name,error,retryId) {
