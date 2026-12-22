@@ -107,10 +107,10 @@ async function startCurrentService(token) {
     start: async () => {
       if (service) {
         markExpectedStop(service);
-        service.kill();
+        service.kill('SIGKILL');
         service=undefined;
       }
-      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
+      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','ignore','ipc']});
       service=child;
       const cleared=()=>{if(service===child) service=undefined;};
       child.once('exit',(code,signal)=>{
@@ -179,7 +179,7 @@ async function ensureService() {
 function stopService() {
   closing=true;
   markExpectedStop(service);
-  service?.kill();
+  if (serviceAlive()) service.kill('SIGKILL');
 }
 process.once('exit',stopService);
 for(const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>process.exit(0));

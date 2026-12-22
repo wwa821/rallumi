@@ -13,7 +13,7 @@ import {
 import { logRelayFailure } from '../plugins/rallumi/relay-log.mjs';
 import { createServiceLogger } from '../service/service-log.mjs';
 import {
-  freePort, isSafePid, makeTempDir, portIsListening, repoRoot, signalPid, stopChild, waitFor, writeToken
+  freePort, isSafePid, makeTempDir, portIsListening, repoRoot, signalPid, stopChild, trackChild, waitFor, writeToken
 } from './helpers.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -58,9 +58,9 @@ async function stopPlugin(plugin) {
 
 
 function spawnPlugin(env) {
-  const child = spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
+  const child = trackChild(spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
     env, stdio: ['pipe', 'pipe', 'pipe']
-  });
+  }));
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
   child.stderrText = () => stderr;
@@ -235,7 +235,7 @@ test('plugin process records relay and start failures without changing Codex rep
 test('plugin records replacement of an outdated local service', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-stale-');
   const setup = await pluginEnv(dir);
-  const stale = spawn(process.execPath, ['--input-type=module', '-e', `
+  const stale = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
     import http from 'node:http';
     const token = ${JSON.stringify(setup.token)};
     const server = http.createServer((req, res) => {
@@ -259,7 +259,7 @@ test('plugin records replacement of an outdated local service', { timeout: 30000
       res.end();
     });
     server.listen(${setup.port}, '127.0.0.1');
-  `, path.join(repoRoot, 'service/server.mjs')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  `, path.join(repoRoot, 'service/server.mjs')], { stdio: ['ignore', 'ignore', 'ignore'] }));
   t.after(() => stopChild(stale));
 
   const staleReady = await waitFor(async () => {
@@ -289,13 +289,13 @@ test('plugin records replacement of an outdated local service', { timeout: 30000
 test('plugin records recovery of a hung local service', { timeout: 60000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-hung-');
   const setup = await pluginEnv(dir);
-  const hung = spawn(process.execPath, ['--input-type=module', '-e', `
+  const hung = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
     import http from 'node:http';
     const server = http.createServer(() => {});
     server.listen(${setup.port}, '127.0.0.1');
   `, path.join(repoRoot, 'service/server.mjs')], {
-    env: setup.env, stdio: ['ignore', 'ignore', 'inherit']
-  });
+    env: setup.env, stdio: ['ignore', 'ignore', 'ignore']
+  }));
   t.after(() => stopChild(hung));
   const listening = await waitFor(() => portIsListening(setup.port), { timeoutMs: 8000 });
   assert.equal(listening, true, 'hung-service fixture did not start listening');

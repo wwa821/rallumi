@@ -10,7 +10,7 @@ import {
 } from '../service/lifecycle.mjs';
 import {
   authorizedFetch, freePort, makeTempDir, pluginJson, repoRoot, serviceRoot,
-  spawnService, stopChild, waitFor, writeToken
+  spawnService, stopChild, trackChild, waitFor, writeToken
 } from './helpers.mjs';
 
 function listen(server, port) {
@@ -77,7 +77,7 @@ test('matching healthy service is reused and a mismatched service is replaced', 
     await stopChild(current);
     await waitFor(async () => !(await portIsOpen(port)));
 
-    const stale = spawn(process.execPath, ['--input-type=module', '-e', `
+    const stale = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
       import http from 'node:http';
       const token = ${JSON.stringify(token)};
       const server = http.createServer((req, res) => {
@@ -101,7 +101,7 @@ test('matching healthy service is reused and a mismatched service is replaced', 
         res.end();
       });
       server.listen(${port}, '127.0.0.1');
-    `, path.join(serviceRoot, 'server.mjs')], { stdio: ['ignore', 'ignore', 'inherit'] });
+    `, path.join(serviceRoot, 'server.mjs')], { stdio: ['ignore', 'ignore', 'ignore'] }));
     children.push(stale);
     const staleReady = await waitFor(async () => (await readHealth({ origin, token })).ok);
     assert.equal(staleReady, true);
@@ -195,9 +195,9 @@ test('legacy service without shutdown can still be stopped by verified pid', asy
     server.listen(${port}, '127.0.0.1');
     process.stdin.resume();
   `;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script, path.join(serviceRoot, 'server.mjs')], {
-    stdio: ['pipe', 'ignore', 'inherit']
-  });
+  const child = trackChild(spawn(process.execPath, ['--input-type=module', '-e', script, path.join(serviceRoot, 'server.mjs')], {
+    stdio: ['pipe', 'ignore', 'ignore']
+  }));
   try {
     const ready = await waitFor(async () => (await readHealth({ origin, token })).ok);
     assert.equal(ready, true);

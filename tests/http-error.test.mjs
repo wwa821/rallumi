@@ -8,6 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { HttpError, classifyHttpError } from '../service/http-error.mjs';
+import { stopChild, trackChild } from './helpers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -81,7 +82,7 @@ test('live service returns 4xx for client errors and 500 for corrupt room data',
   await writeFile(tokenFile, token + '\n');
   const port = await freePort();
   const origin = 'http://127.0.0.1:' + port;
-  const child = spawn(process.execPath, [path.join(root, 'service/server.mjs')], {
+  const child = trackChild(spawn(process.execPath, [path.join(root, 'service/server.mjs')], {
     env: {
       ...process.env,
       ROOM_PORT: String(port),
@@ -91,12 +92,11 @@ test('live service returns 4xx for client errors and 500 for corrupt room data',
       ROOM_CODEX: '/usr/bin/false'
     },
     stdio: ['ignore', 'pipe', 'pipe']
-  });
+  }));
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
   t.after(async () => {
-    child.kill('SIGTERM');
-    await new Promise(resolve => child.once('exit', resolve));
+    await stopChild(child);
     await rm(dir, { recursive: true, force: true });
   });
 

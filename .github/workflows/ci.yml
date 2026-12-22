@@ -16,26 +16,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Run npm test
-        run: |
-          set -u
-          node --test --test-timeout=90000 --test-force-exit --test-reporter=spec tests/*.test.mjs scripts/*.test.mjs &
-          pid=$!
-          elapsed=0
-          while kill -0 "$pid" 2>/dev/null; do
-            if [ "$elapsed" -ge 180 ]; then
-              echo "npm test still running after ${elapsed}s; processes:"
-              ps -ax -o pid,ppid,stat,etime,command
-              kill "$pid" 2>/dev/null || true
-              sleep 2
-              kill -9 "$pid" 2>/dev/null || true
-              wait "$pid" || true
-              exit 1
-            fi
-            sleep 5
-            elapsed=$((elapsed + 5))
-          done
-          wait "$pid"
-          exit $?
+        run: bash scripts/run-ci-tests.sh
       - run: node scripts/check-i18n.mjs
       - run: npm run check:panel
       - name: Syntax-check installer and modules
@@ -49,4 +30,5 @@ jobs:
           node --check plugins/rallumi/relay-log.mjs
           node --check plugins/rallumi/plugin-log.mjs
           node --check scripts/sync-version.mjs
+          bash -n scripts/run-ci-tests.sh
           find service plugins scripts tests -name '*.mjs' -print0 | xargs -0 -n1 node --check

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, sqliteSettings, SQLITE_BUSY_TIMEOUT_MS } from '../service/sqlite.mjs';
 import { Room } from '../service/room.mjs';
 import {
-  authorizedFetch, freePort, makeTempDir, serviceRoot, spawnService, stopChild, waitFor, writeToken
+  authorizedFetch, freePort, makeTempDir, serviceRoot, spawnService, stopChild, trackChild, waitFor, writeToken
 } from './helpers.mjs';
 
 test('openDatabase enables WAL and busy_timeout', async () => {
@@ -30,7 +30,7 @@ test('Room connections use WAL and busy_timeout', async () => {
   room.db.close();
 });
 
-test('busy_timeout lets a second writer wait instead of failing immediately', async () => {
+test('busy_timeout lets a second writer wait instead of failing immediately', async t => {
   const dir = await makeTempDir();
   const dbPath = path.join(dir, 'room.sqlite');
   const db = openDatabase(dbPath);
@@ -39,7 +39,7 @@ test('busy_timeout lets a second writer wait instead of failing immediately', as
 
   const sqliteUrl = pathToFileURL(path.join(serviceRoot, 'sqlite.mjs')).href;
   const readyFile = path.join(dir, 'locked');
-  const holder = spawn(process.execPath, ['--input-type=module', '-e', `
+  const holder = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
     import { writeFileSync } from 'node:fs';
     import { openDatabase } from ${JSON.stringify(sqliteUrl)};
     const db = openDatabase(${JSON.stringify(dbPath)});
@@ -49,8 +49,11 @@ test('busy_timeout lets a second writer wait instead of failing immediately', as
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
     db.exec('COMMIT');
     db.close();
-  `], { stdio: 'inherit' });
+  `], { stdio: ['ignore', 'pipe', 'pipe'] }));
+  holder.stdout.resume();
+  holder.stderr.resume();
 
+  t.after(() => stopChild(holder));
   const locked = await waitFor(async () => {
     try { await access(readyFile); return true; }
     catch { return false; }

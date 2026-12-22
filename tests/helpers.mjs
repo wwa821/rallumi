@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -56,9 +56,44 @@ export function signalPid(pid, signal) {
   process.kill(pid, signal);
 }
 
+const trackedChildren = new Set();
+
+export function trackChild(child) {
+  if (!child) return child;
+  trackedChildren.add(child);
+  child.once('exit', () => trackedChildren.delete(child));
+  return child;
+}
+
+function killPid(pid, signal = 'SIGKILL') {
+  if (!isSafePid(pid)) return;
+  try { process.kill(pid, signal); } catch {}
+}
+
+function killDirectChildren(pid) {
+  if (!isSafePid(pid)) return;
+  const listed = spawnSync('pgrep', ['-P', String(pid)], {
+    encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL'
+  });
+  if (listed.status !== 0 || !listed.stdout) return;
+  for (const value of listed.stdout.split(/\s+/)) {
+    const childPid = Number(value);
+    if (!isSafePid(childPid)) continue;
+    killDirectChildren(childPid);
+    killPid(childPid, 'SIGKILL');
+  }
+}
+
+process.on('exit', () => {
+  for (const child of trackedChildren) {
+    killDirectChildren(child.pid);
+    killPid(child.pid, 'SIGKILL');
+  }
+});
+
 function runWithHardTimeout(binary, args, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = trackChild(spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] }));
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -145,7 +180,7 @@ export async function portIsListening(port, host = '127.0.0.1') {
 }
 
 export function spawnService({ port, dataDir, tokenFile, workspace }) {
-  const child = spawn(process.execPath, [path.join(serviceRoot, 'server.mjs')], {
+  const child = trackChild(spawn(process.execPath, [path.join(serviceRoot, 'server.mjs')], {
     env: {
       ...process.env,
       ROOM_PORT: String(port),
@@ -155,7 +190,7 @@ export function spawnService({ port, dataDir, tokenFile, workspace }) {
       ROOM_CODEX: process.env.ROOM_CODEX || 'codex'
     },
     stdio: ['ignore', 'pipe', 'pipe']
-  });
+  }));
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; });
@@ -165,19 +200,14 @@ export function spawnService({ port, dataDir, tokenFile, workspace }) {
 }
 
 export async function stopChild(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  try { child.kill('SIGTERM'); } catch {}
-  const exited = await Promise.race([
-    new Promise(resolve => child.once('exit', () => resolve(true))),
-    delay(2000).then(() => false)
+  if (!child) return;
+  killDirectChildren(child.pid);
+  killPid(child.pid, 'SIGKILL');
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await Promise.race([
+    new Promise(resolve => child.once('exit', resolve)),
+    delay(1000)
   ]);
-  if (exited === false && child.exitCode === null && child.signalCode === null) {
-    try { child.kill('SIGKILL'); } catch {}
-    await Promise.race([
-      new Promise(resolve => child.once('exit', resolve)),
-      delay(1000)
-    ]);
-  }
 }
 
 export async function authorizedFetch(origin, token, route, options = {}) {
@@ -205,7 +235,7 @@ export async function startService(t, { codex } = {}) {
   const tokenFile = path.join(dir, 'connection');
   await writeFile(tokenFile, token + '\n', { mode: 0o600 });
   const port = await freePort();
-  const child = spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
+  const child = trackChild(spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
     env: {
       ...process.env,
       ROOM_WORKSPACE: workspace,
@@ -215,7 +245,7 @@ export async function startService(t, { codex } = {}) {
       ROOM_CODEX: codex || process.env.ROOM_CODEX || 'codex'
     },
     stdio: ['ignore', 'pipe', 'pipe']
-  });
+  }));
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { output += chunk; });
@@ -230,9 +260,7 @@ export async function startService(t, { codex } = {}) {
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  t.after(() => {
-    if (child.exitCode == null) child.kill('SIGTERM');
-  });
+  t.after(() => stopChild(child));
   async function request(route, { method = 'GET', body, headers: extra } = {}) {
     const response = await fetch(origin + route, {
       method,

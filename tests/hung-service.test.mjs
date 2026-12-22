@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  freePort, isSafePid, portIsListening, repoRoot, stopChild, waitFor
+  freePort, isSafePid, portIsListening, repoRoot, stopChild, trackChild, waitFor
 } from './helpers.mjs';
 
 function rpc(child, method, params, id) {
@@ -66,22 +66,26 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     RALLUMI_LOG_DIR: path.join(dir, 'logs'),
     ROOM_CODEX: 'codex'
   };
-  const hung = spawn(process.execPath, ['--input-type=module', '-e', `
+  const hung = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
     import http from 'node:http';
     const server = http.createServer(() => {});
     server.listen(${port}, '127.0.0.1');
   `, path.join(repoRoot, 'service/server.mjs')], {
-    env, stdio: ['ignore', 'ignore', 'inherit']
-  });
+    env, stdio: ['ignore', 'ignore', 'ignore']
+  }));
   t.after(() => stopChild(hung));
   const listening = await waitFor(() => portIsListening(port), { timeoutMs: 8000 });
   assert.equal(listening, true, 'hung-service fixture did not start listening');
   assert.equal(isSafePid(hung.pid), true, 'hung listener pid must be a positive integer');
 
-  const plugin = spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
+  const plugin = trackChild(spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
     env, stdio: ['pipe', 'pipe', 'pipe']
+  }));
+  plugin.stderr.on('data', () => {});
+  t.after(async () => {
+    try { plugin.stdin.end(); } catch {}
+    await stopChild(plugin);
   });
-  t.after(() => stopChild(plugin));
 
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
