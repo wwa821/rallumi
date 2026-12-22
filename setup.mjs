@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync 
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { portIsOpen, stopRallumiService } from './service/lifecycle.mjs';
 
 const source = fileURLToPath(new URL('.', import.meta.url));
 const home = homedir();
@@ -34,6 +35,16 @@ if (!existsSync(tokenFile)) {
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
+}
+const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '';
+await stopRallumiService({
+  port: Number(paths.ROOM_PORT),
+  token,
+  hints: [install, path.join(install, 'service'), source, path.join(source, 'service')],
+  requireStopped: false
+});
+if (await portIsOpen(Number(paths.ROOM_PORT))) {
+  throw Error('端口 4321 仍被占用，无法安全更新 Rallumi 安装文件');
 }
 for (const entry of ['.agents', 'plugins', 'service']) {
   cpSync(path.join(source, entry), path.join(install, entry), { recursive: true });

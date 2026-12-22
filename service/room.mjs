@@ -1,6 +1,6 @@
 import { everyoneMention } from './public/mentions.js';
-import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { openDatabase } from './sqlite.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Codex } from './rpc.mjs';
 import { Organization } from './organization.mjs';
@@ -28,7 +28,7 @@ export class Room {
     this.id = id;
     this.name = name;
     this.rpc = rpc; this.cwd = cwd;
-    this.db = new DatabaseSync(dbPath);
+    this.db = openDatabase(dbPath);
     this.db.exec('CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
     const saved = this.db.prepare('SELECT data FROM room WHERE id=?').get(id);
     const defaults = [
@@ -240,6 +240,10 @@ export class Room {
     return task.id;
   }
   post(text, choices = {}) {
+    if (typeof choices.clientSendId === 'string' && choices.clientSendId) {
+      const existing = this.data.messages.find(message => message.clientSendId === choices.clientSendId);
+      if (existing) return existing.id;
+    }
     if (/[@＠]\s*$/u.test(text)) throw Error('请选择 @ 成员后再发送');
     if (this.paused) throw Error('请先继续讨论');
     if (!this.data.members.length) throw Error('请先添加群成员');

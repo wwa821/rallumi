@@ -64,6 +64,7 @@ if [[ -z "$node_cli" ]]; then
   node_cli="$app_dir/runtime/node"
 fi
 
+print -r -- "Stopping any running Rallumi service before updating install files…"
 "$node_cli" "$source_dir/setup.mjs" "$codex_cli"
 print -r -- "Registering the Codex sidebar plugin…"
 "$codex_cli" plugin marketplace add "$app_dir/install" --json ||
