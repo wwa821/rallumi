@@ -44,7 +44,7 @@ await stopRallumiService({
   requireStopped: false
 });
 if (await portIsOpen(Number(paths.ROOM_PORT))) {
-  throw Error('端口 4321 仍被占用，无法安全更新 Rallumi 安装文件');
+  throw Error('Port 4321 is still in use, so Rallumi install files cannot be updated safely / 端口 4321 仍被占用，无法安全更新 Rallumi 安装文件');
 }
 
 function replaceInstalledDirectory(from, to) {

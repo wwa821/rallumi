@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { loadVersion } from './version.mjs';
 
 export const APP_ID = 'rallumi-preview';
 
@@ -42,9 +43,15 @@ export function serviceBuildId(serviceRoot) {
 }
 
 export function loadServiceIdentity(serviceRoot, pluginJsonPath = defaultPluginJson(serviceRoot)) {
+  let version;
+  try {
+    version = loadVersion();
+  } catch {
+    version = pluginVersion(pluginJsonPath);
+  }
   return {
     app: APP_ID,
-    version: pluginVersion(pluginJsonPath),
+    version,
     build: serviceBuildId(serviceRoot)
   };
 }

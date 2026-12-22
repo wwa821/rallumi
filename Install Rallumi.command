@@ -70,7 +70,7 @@ if [[ -z "$node_cli" ]]; then
   node_cli="$app_dir/runtime/node"
 fi
 
-print -r -- "Stopping any running Rallumi service before updating install files…"
+say "Stopping any running Rallumi service before updating install files…" "正在停止正在运行的 Rallumi 服务，然后再更新安装文件…"
 "$node_cli" "$source_dir/setup.mjs" "$codex_cli"
 say "Registering the Codex sidebar plugin…" "正在注册 Codex 侧栏插件…"
 "$codex_cli" plugin marketplace add "$app_dir/install" --json ||

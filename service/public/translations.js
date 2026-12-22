@@ -526,5 +526,11 @@ export const english = {
   "该请求不属于 Rallumi 群聊": "That request is not part of a Rallumi group chat",
   "申请本轮额外权限": "Requesting extra permissions for this turn",
   "写入 {0}": "Write {0}",
-  "此群聊客户端未提供该交互：{0}": "This group chat client does not support that interaction: {0}"
+  "此群聊客户端未提供该交互：{0}": "This group chat client does not support that interaction: {0}",
+  "无法停止正在运行的 Rallumi 本机服务": "Could not stop the running local Rallumi service",
+  "Rallumi 数据库尚未就绪": "The Rallumi database is not ready yet",
+  "无法读取 Rallumi 版本": "Could not read the Rallumi version",
+  "Rallumi 面板初始化失败：{0}": "Rallumi panel initialization failed: {0}",
+  "服务器内部错误": "Internal server error",
+  "请求失败": "The request failed"
 };
