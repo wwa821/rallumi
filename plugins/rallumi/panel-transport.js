@@ -34,7 +34,7 @@
     finish(data);
   });
   const ready=call('ui/initialize',{
-    protocolVersion:panelProtocol,appInfo:{name:'Rallumi',version:'0.3.4'},appCapabilities:{}
+    protocolVersion:panelProtocol,appInfo:{name:'Rallumi',version:'0.4.0'},appCapabilities:{}
   },5000).then(result=>{
     const hostProtocol=result?.protocolVersion;
     if (hostProtocol && hostProtocol!==panelProtocol) {

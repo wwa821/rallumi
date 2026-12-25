@@ -86,10 +86,11 @@ function runUninstall(home, args, extraEnv = {}) {
   });
 }
 
-function runSetup(home) {
+async function runSetup(home) {
+  const port = await freePort();
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [installerSetup, '/usr/bin/true'], {
-      env: { ...process.env, HOME: home, CODEX_HOME: path.join(home, '.codex') },
+      env: { ...process.env, ROOM_PORT: String(port), HOME: home, CODEX_HOME: path.join(home, '.codex') },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';

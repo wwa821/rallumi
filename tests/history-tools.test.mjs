@@ -89,6 +89,17 @@ test('markdown export includes visible history and omits secrets and attachment 
   assert.deepEqual(attachmentDisplayNames(snapshot.messages[0]), ['Notes.PDF']);
 });
 
+test('quoting a hidden interaction cannot bring it back into an export', () => {
+  const hidden = {id: 1, interaction: true, text: 'hidden handoff'};
+  const reply = {id: 2, replyTo: 1, text: 'public conclusion'};
+  const markdown = exportGroupMarkdown({
+    messages: [reply], allMessages: [hidden, reply],
+    labels: {quoteUnavailable: 'Unavailable'}
+  });
+  assert.match(markdown, /Unavailable/);
+  assert.doesNotMatch(markdown, /hidden handoff/);
+});
+
 test('markdown filename sanitizes the group name', () => {
   assert.equal(
     markdownFilename('Release / Notes?', new Date('2026-12-22T17:32:00')),

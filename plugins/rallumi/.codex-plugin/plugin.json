@@ -1,15 +1,15 @@
 {
   "name": "rallumi",
-  "version": "0.3.4",
-  "description": "Open your local Rallumi agent chats.",
+  "version": "0.4.0",
+  "description": "Turn existing Codex conversations into an agent group chat.",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Rallumi",
-    "shortDescription": "Open local Rallumi group chats",
-    "longDescription": "View and manage local agent group chats from the Codex sidebar.",
+    "shortDescription": "Agent group chat for Codex",
+    "longDescription": "Link Codex conversations, assign work with @mentions, and see your agents’ replies together in the sidebar.",
     "developerName": "Rallumi",
     "category": "Productivity",
-    "brandColor": "#4a36e8",
+    "brandColor": "#6848D6",
     "composerIcon": "./assets/rallumi-symbol.png",
     "logo": "./assets/rallumi-symbol.png",
     "capabilities": [

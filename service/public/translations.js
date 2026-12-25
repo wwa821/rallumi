@@ -343,7 +343,7 @@ export const english = {
   "请先点击上级 Agent 下方的圆点。": "Click the manager's bottom dot first.",
   "请求失败": "Request failed",
   "请输入 6 位颜色值，例如 #4477AA，或直选上方色块。": "Enter a six-digit hex color such as #4477AA, or choose a swatch above.",
-  "请选择 @ 成员": "Select a member to mention",
+  "请选择 @ 成员": "Choose a member",
   "请选择已有会话": "Select an existing conversation",
   "读取中…": "Loading…",
   "读取项目失败，可继续新建独立聊天。": "Couldn't load projects. You can still create a standalone conversation.",

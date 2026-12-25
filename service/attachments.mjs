@@ -1,6 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {mkdir, writeFile, readFile, unlink, readdir, stat} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {mkdir, writeFile, readFile, unlink, lstat} from 'node:fs/promises';
 import path from 'node:path';
 
 export const maxAttachment = 20 * 1024 * 1024;
@@ -22,8 +21,13 @@ export async function storeAttachment(db, dir, room, filename, body) {
   await mkdir(folder,{recursive:true,mode:0o700});
   const storedPath = path.join(folder,id+ext);
   await writeFile(storedPath,body,{flag:'wx',mode:0o600});
-  db.prepare('INSERT INTO attachment(id,room,name,path,type,size,created) VALUES(?,?,?,?,?,?,?)')
-    .run(id,room,name,storedPath,type,body.length,Date.now());
+  try {
+    db.prepare('INSERT INTO attachment(id,room,name,path,type,size,created) VALUES(?,?,?,?,?,?,?)')
+      .run(id,room,name,storedPath,type,body.length,Date.now());
+  } catch (error) {
+    await unlink(storedPath).catch(() => {});
+    throw error;
+  }
   return {id,name,image:!!type,size:body.length};
 }
 
@@ -37,66 +41,75 @@ function collectAttachmentRefs(db) {
     if (typeof value === 'string' && value.includes(path.sep)) paths.add(path.resolve(value));
     else ids.add(String(value));
   };
-  try {
-    for (const row of db.prepare('SELECT attachment_id FROM group_avatars').all()) remember(row.attachment_id);
-  } catch {}
+  function rememberFiles(files) {
+    for (const file of files || []) {
+      if (typeof file === 'string') remember(file);
+      else {
+        remember(file.id);
+        remember(file.path);
+      }
+    }
+  }
+  for (const row of db.prepare('SELECT attachment_id FROM group_avatars').all()) remember(row.attachment_id);
   for (const row of db.prepare('SELECT data FROM room').all()) {
     let data;
-    try { data = JSON.parse(row.data); } catch { continue; }
-    for (const member of data.members || []) remember(member.avatarId);
-    for (const message of data.messages || []) {
-      for (const file of message.attachments || []) {
-        remember(file.id);
-        if (file.path) paths.add(path.resolve(file.path));
-      }
+    try { data = JSON.parse(row.data); } catch { throw Error('Invalid room data during attachment cleanup'); }
+    if (!Array.isArray(data?.members) || !Array.isArray(data?.messages)) {
+      throw Error('Incomplete room data during attachment cleanup');
     }
-    for (const task of data.tasks || []) {
-      for (const file of task.files || []) {
-        remember(file.id);
-        if (file.path) paths.add(path.resolve(file.path));
-      }
-    }
+    for (const member of data.members) remember(member.avatarId);
+    for (const message of data.messages) rememberFiles(message.attachments);
+    for (const task of data.tasks || []) rememberFiles(task.files);
+    for (const retry of Object.values(data.retries || {})) rememberFiles(retry.job?.attachments);
   }
   return {ids, paths};
 }
 
-async function fileTime(filePath, fallback) {
-  if (Number.isFinite(fallback) && fallback > 0) return fallback;
-  try { return (await stat(filePath)).mtimeMs; } catch { return 0; }
-}
-
-async function removeStoredFile(filePath, folder) {
-  const resolved = path.resolve(filePath);
-  if (resolved !== folder && !resolved.startsWith(folder + path.sep)) return;
-  try { await unlink(resolved); } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-}
+const storedFilename = /^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})(?:\.[\w-]{0,15})?$/i;
 
 export async function cleanupOrphanedAttachments(db, dir, {graceMs = attachmentGraceMs, now = Date.now()} = {}) {
   const folder = path.resolve(dir, 'attachments');
-  const {ids, paths} = collectAttachmentRefs(db);
+  try {
+    if (!(await lstat(folder)).isDirectory()) return [];
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+
+  // Only expire registered uploads with a known creation time. An incomplete
+  // reference scan or a failed transaction must leave every file in place.
   const removed = [];
-  let rows = [];
-  try { rows = db.prepare('SELECT * FROM attachment').all(); } catch { rows = []; }
-  for (const row of rows) {
-    const stored = path.resolve(row.path);
-    if (ids.has(row.id) || paths.has(stored)) continue;
-    if (now - await fileTime(stored, row.created) < graceMs) continue;
-    db.prepare('DELETE FROM attachment WHERE id=?').run(row.id);
-    await removeStoredFile(stored, folder);
-    removed.push(row.id);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const rows = db.prepare('SELECT * FROM attachment WHERE created > 0 AND created <= ?').all(now - graceMs);
+    const {ids, paths} = collectAttachmentRefs(db);
+    const forget = db.prepare('DELETE FROM attachment WHERE id=?');
+    for (const row of rows) {
+      const stored = path.resolve(row.path);
+      if (ids.has(row.id) || paths.has(stored)) continue;
+      if (path.dirname(stored) !== folder || storedFilename.exec(path.basename(stored))?.[1] !== row.id) continue;
+      forget.run(row.id);
+      removed.push(row);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
-  if (!existsSync(folder)) return removed;
-  const known = new Set(rows.filter(row => !removed.includes(row.id)).map(row => path.resolve(row.path)));
-  for (const name of await readdir(folder)) {
-    const stored = path.join(folder, name);
-    if (known.has(stored) || paths.has(stored)) continue;
-    if (now - await fileTime(stored) < graceMs) continue;
-    await removeStoredFile(stored, folder);
-    removed.push(name);
+  let failure;
+  for (const row of removed) {
+    try {
+      await unlink(path.resolve(row.path));
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      // Keep a failed deletion eligible for retry without scanning unknown files.
+      db.prepare('INSERT OR IGNORE INTO attachment(id,room,name,path,type,size,created) VALUES(?,?,?,?,?,?,?)')
+        .run(row.id,row.room,row.name,row.path,row.type,row.size,row.created);
+      failure ??= error;
+    }
   }
-  return removed;
+  if (failure) throw failure;
+  return removed.map(row => row.id);
 }
 
 export function getAttachment(db, room, id) {

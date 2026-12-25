@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { repoRoot } from './helpers.mjs';
+import { freePort, repoRoot } from './helpers.mjs';
 
 async function exists(file) {
   try {
@@ -16,10 +16,11 @@ async function exists(file) {
   }
 }
 
-function runSetup(home) {
+async function runSetup(home) {
+  const port = await freePort();
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(repoRoot, 'setup.mjs'), '/usr/bin/true'], {
-      env: { ...process.env, HOME: home, CODEX_HOME: path.join(home, '.codex') },
+      env: { ...process.env, ROOM_PORT: String(port), HOME: home, CODEX_HOME: path.join(home, '.codex') },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';

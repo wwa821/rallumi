@@ -1,6 +1,5 @@
 export const COMPOSER_DRAFTS_KEY = 'rallumi-composer-drafts';
 export const MAX_COMPOSER_DRAFT_LENGTH = 16000;
-const MAX_ROOMS = 40;
 const MAX_SKILL_ID = 500;
 const MAX_SKILL_NAME = 200;
 const MAX_SKILL_TARGETS = 32;
@@ -73,6 +72,7 @@ function serializeDraftStore(rooms) {
 
 export function createComposerDraftStore(storage = browserStorage()) {
   const memory = new Map();
+  const pending = new Map();
   let backend = storage || null;
 
   function remember(rooms) {
@@ -84,6 +84,11 @@ export function createComposerDraftStore(storage = browserStorage()) {
     if (!backend) return Object.fromEntries(memory);
     try {
       const rooms = parseDraftStore(backend.getItem(COMPOSER_DRAFTS_KEY));
+      // Other panels may have edited unrelated rooms since a failed save.
+      for (const [id, draft] of pending) {
+        if (draft) rooms[id] = draft;
+        else delete rooms[id];
+      }
       remember(rooms);
       return rooms;
     } catch {
@@ -92,42 +97,24 @@ export function createComposerDraftStore(storage = browserStorage()) {
     }
   }
 
-  function writeAll(rooms, keepId) {
-    const ids = Object.keys(rooms);
-    if (ids.length > MAX_ROOMS) {
-      const keep = keepId && rooms[keepId] ? keepId : ids[0];
-      const trimmed = {};
-      if (keep && rooms[keep]) trimmed[keep] = rooms[keep];
-      for (const id of ids) {
-        if (Object.keys(trimmed).length >= MAX_ROOMS) break;
-        if (!trimmed[id]) trimmed[id] = rooms[id];
-      }
-      rooms = trimmed;
-    }
+  function writeAll(rooms, id) {
     remember(rooms);
     if (!backend) return false;
     const payload = Object.keys(rooms).length ? serializeDraftStore(rooms) : null;
     try {
       if (payload == null) backend.removeItem(COMPOSER_DRAFTS_KEY);
       else backend.setItem(COMPOSER_DRAFTS_KEY, payload);
+      pending.clear();
       return true;
     } catch {
-      try {
-        const current = keepId && rooms[keepId] ? { [keepId]: rooms[keepId] } : {};
-        if (Object.keys(current).length) backend.setItem(COMPOSER_DRAFTS_KEY, serializeDraftStore(current));
-        else backend.removeItem(COMPOSER_DRAFTS_KEY);
-        remember({ ...Object.fromEntries(memory), ...current });
-        return true;
-      } catch {
-        try { backend.removeItem(COMPOSER_DRAFTS_KEY); } catch {}
-        backend = null;
-        return false;
-      }
+      // Preserve the last successful snapshot and keep all edits in memory.
+      pending.set(id, rooms[id]);
+      return false;
     }
   }
 
   return {
-    get persistent() { return !!backend; },
+    get persistent() { return !!backend && pending.size === 0; },
     loadAll() { return readAll(); },
     load(roomId) {
       const id = roomKey(roomId);

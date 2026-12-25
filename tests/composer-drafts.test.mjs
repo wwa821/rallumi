@@ -67,7 +67,7 @@ test('corrupted stored data is ignored instead of throwing', () => {
   assert.equal(store.load(1).text, 'recovered');
 });
 
-test('quota errors drop other rooms, then fall back to memory without throwing', () => {
+test('quota errors preserve the last saved drafts and fall back to memory', () => {
   const storage = memoryStorage();
   storage.setItem = (key, value) => {
     const parsed = JSON.parse(value);
@@ -80,8 +80,19 @@ test('quota errors drop other rooms, then fall back to memory without throwing',
   };
   const store = createComposerDraftStore(storage);
   store.save(1, { text: 'first' });
-  assert.equal(store.save(2, { text: 'second' }), true);
+  assert.equal(store.save(2, { text: 'second' }), false);
+  assert.equal(store.persistent, false);
+  assert.equal(store.load(1).text, 'first');
   assert.equal(store.load(2).text, 'second');
+  const secondPanel = createComposerDraftStore(storage);
+  assert.equal(secondPanel.load(1).text, 'first');
+  assert.equal(secondPanel.save(3, { text: 'another panel' }), true);
+  assert.equal(store.clear(1), true);
+  assert.equal(store.persistent, true);
+  const recovered = createComposerDraftStore(storage);
+  assert.equal(recovered.load(1), null);
+  assert.equal(recovered.load(2).text, 'second');
+  assert.equal(recovered.load(3).text, 'another panel');
 
   const blocked = {
     getItem() { return null; },
@@ -92,6 +103,15 @@ test('quota errors drop other rooms, then fall back to memory without throwing',
   assert.equal(memoryOnly.save(1, { text: 'in memory' }), false);
   assert.equal(memoryOnly.persistent, false);
   assert.equal(memoryOnly.load(1).text, 'in memory');
+});
+
+test('writing to a new room does not evict unsent drafts in other rooms', () => {
+  const storage = memoryStorage();
+  const store = createComposerDraftStore(storage);
+  for (let id = 1; id <= 42; id++) store.save(id, { text: 'draft ' + id });
+  const reloaded = createComposerDraftStore(storage);
+  assert.equal(Object.keys(reloaded.loadAll()).length, 42);
+  assert.equal(reloaded.load(41).text, 'draft 41');
 });
 
 test('unavailable storage keeps in-memory drafts for the current session', () => {

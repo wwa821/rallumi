@@ -89,7 +89,6 @@ export function exportGroupMarkdown({
   groupName,
   exportedAt = Date.now(),
   messages = [],
-  allMessages,
   labels,
   authorLabel = defaultAuthorLabel,
   formatTime
@@ -103,7 +102,7 @@ export function exportGroupMarkdown({
     attachments: '附件',
     ...labels
   };
-  const byId = new Map((allMessages || messages).map(message => [message.id, message]));
+  const byId = new Map(messages.map(message => [message.id, message]));
   const lines = [
     '# ' + (groupName || copy.group),
     '',

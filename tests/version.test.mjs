@@ -17,7 +17,10 @@ test('package.json is the single version source', () => {
   const pluginServer = read('plugins/rallumi/server.mjs');
   const rpc = read('service/rpc.mjs');
 
-  assert.equal(pkg.version, '0.3.4');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
   assert.equal(version, pkg.version);
   assert.equal(plugin.version, pkg.version);
   assert.match(transport, new RegExp(`appInfo:\\{name:'Rallumi',version:'${pkg.version}'\\}`));

@@ -14,12 +14,14 @@ const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex
 
 const codex = process.argv[2];
 if (!codex || !path.isAbsolute(codex)) throw Error('Missing local Codex path / 缺少本机 Codex 路径');
+const port = Number(process.env.ROOM_PORT || 4321);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid Rallumi port / 无效端口');
 
 const paths = {
   ROOM_WORKSPACE: path.join(base, 'workspace'),
   ROOM_DATA: path.join(base, 'data'),
   ROOM_CODEX: codex,
-  ROOM_PORT: '4321',
+  ROOM_PORT: String(port),
   RALLUMI_TOKEN_FILE: tokenFile,
   CODEX_HOME: codexHome,
   HOME: home,
@@ -44,7 +46,7 @@ await stopRallumiService({
   requireStopped: false
 });
 if (await portIsOpen(Number(paths.ROOM_PORT))) {
-  throw Error('Port 4321 is still in use, so Rallumi install files cannot be updated safely / 端口 4321 仍被占用，无法安全更新 Rallumi 安装文件');
+  throw Error(`Port ${paths.ROOM_PORT} is in use. / 端口 ${paths.ROOM_PORT} 仍被占用，无法安全更新 Rallumi 安装文件`);
 }
 
 function replaceInstalledDirectory(from, to) {

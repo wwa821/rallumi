@@ -340,6 +340,7 @@ function controls(){
   const names=state?.members.map(member=>member.name) || [];
   const isEveryone = name => everyoneMention(name,names);
   const unknown=refs.find(name=>!isEveryone(name) && !names.includes(name));
+  const choosingMember=unknown && mentionRange?.name===unknown && mentionOptions.length>0;
   const replyTo=repliesByRoom.get(roomId);
   const quoted=replyTo && state?.messages.find(message=>message.id===replyTo);
   const targets=[...new Set([...refs,...(skill?.targets || [])])];
@@ -350,12 +351,12 @@ function controls(){
     const all=!targets.length || refs.some(isEveryone);
     const recipients=all ? names : targets;
     const waiting=state.active.filter(entry=>recipients.includes(entry.name)).length;
-    summary.textContent=replyTo && !state.discussionControls ? t('请重新打开 Codex 以使用新版引用回复') : needsRecipient ? t('请先选择引用回复的收件人') : unfinishedMention ? t('请选择 @ 成员') : unknown ? t('未识别的成员 @{0}',unknown)
+    summary.textContent=replyTo && !state.discussionControls ? t('请重新打开 Codex 以使用新版引用回复') : needsRecipient ? t('请先选择引用回复的收件人') : unfinishedMention || choosingMember ? t('请选择 @ 成员') : unknown ? t('未识别的成员 @{0}',unknown)
       : (all ? t('发给全体（{0} 位）',names.length) : t('发给 {0}',targets.join(language==='en' ? ', ' : '、')))+
         (!state.paused && waiting ? t(' · {0} 位将排队',waiting) : '');
   } else summary.textContent='';
   summary.title=summary.textContent;
-  $('send').textContent=sending ? t('发送中') : t('发送');
+  $('send').querySelector('span').textContent=sending ? t('发送中') : t('发送');
   $('send').disabled=!connected || state?.managing || state?.paused || !state?.members.length || sending || !hasDraft || unfinishedMention || !!unknown || needsRecipient || !!(replyTo && (!quoted || !state?.discussionControls)) || stopping;
   $('open-group-settings').disabled = !connected || !roomId;
   $('open-tasks').disabled = !connected || !roomId;
@@ -414,7 +415,6 @@ function currentShownMessages(snapshot=state) {
 }
 let historySearchMatches = [];
 let historySearchIndex = 0;
-let historySearchTimer;
 let historyExportTimer;
 function clearHistorySearchHighlight() {
   for (const node of $('history').querySelectorAll('.search-match-current')) node.classList.remove('search-match-current');
@@ -434,8 +434,6 @@ function jumpToHistoryMatch(id) {
   clearHistorySearchHighlight();
   target.scrollIntoView({block:'center'});
   target.classList.add('search-match-current');
-  clearTimeout(historySearchTimer);
-  historySearchTimer=setTimeout(()=>target.classList.remove('search-match-current'),1600);
 }
 function refreshHistorySearch({preserveIndex=false, jump=false}={}) {
   if ($('history-search').hidden) return;
@@ -450,6 +448,7 @@ function refreshHistorySearch({preserveIndex=false, jump=false}={}) {
   updateHistorySearchCount();
   if (jump && historySearchMatches.length) jumpToHistoryMatch(historySearchMatches[historySearchIndex].id);
   else if (preserveIndex && historySearchMatches.length) {
+    clearHistorySearchHighlight();
     const target=$('message-'+historySearchMatches[historySearchIndex].id);
     if (target && !target.hidden) target.classList.add('search-match-current');
   } else if (!historySearchMatches.length) clearHistorySearchHighlight();
@@ -477,7 +476,6 @@ function closeHistorySearch() {
   historySearchIndex=0;
   updateHistorySearchCount();
   clearHistorySearchHighlight();
-  clearTimeout(historySearchTimer);
 }
 function showHistoryExportStatus(text) {
   const status=$('history-export-status');
@@ -494,7 +492,6 @@ async function exportCurrentGroup() {
     groupName: group?.name || productName,
     exportedAt,
     messages: currentShownMessages(),
-    allMessages: state.messages,
     authorLabel: historyAuthorLabel,
     labels: {
       group: t('群聊'),
@@ -1924,8 +1921,31 @@ $('apply-skill').onclick = () => {
   $('skill-dialog').close();
 };
 const composerInput=$('message');
-
+let refreshInputOnReturn=false;
+function suspendComposerFocus() {
+  if (document.activeElement!==composerInput) return;
+  refreshInputOnReturn=true;
+  composingMessage=false;
+  compositionEndedAt=-Infinity;
+  closeMentions();
+}
+function resumeComposerFocus() {
+  if (!refreshInputOnReturn || document.hidden || !document.hasFocus()) return;
+  refreshInputOnReturn=false;
+  // A restored panel may retain DOM focus without a native input context.
+  if (document.activeElement!==composerInput || composingMessage) return;
+  composerInput.blur();
+  composerInput.focus({preventScroll:true});
+}
+window.addEventListener('blur',suspendComposerFocus);
+window.addEventListener('focus',()=>requestAnimationFrame(resumeComposerFocus));
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) suspendComposerFocus();
+  else requestAnimationFrame(resumeComposerFocus);
+});
+composerInput.addEventListener('pointerdown',resumeComposerFocus);
 composerInput.addEventListener('compositionstart',()=>{
+  refreshInputOnReturn=false;
   composingMessage=true;
   compositionEndedAt=-Infinity;
   closeMentions();
@@ -1933,15 +1953,15 @@ composerInput.addEventListener('compositionstart',()=>{
 composerInput.oninput = event => {
   persistComposerSoon();
   if (composingMessage || event.isComposing) return;
-  controls();
   showMentions();
+  controls();
 };
 composerInput.addEventListener('compositionend',()=>{
   composingMessage=false;
   compositionEndedAt=performance.now();
   persistComposer();
-  controls();
   if (document.activeElement===composerInput) showMentions();
+  controls();
 });
 composerInput.onclick = showMentions;
 composerInput.onblur = () => {
