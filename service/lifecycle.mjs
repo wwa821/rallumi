@@ -58,8 +58,10 @@ function processCommand(pid) {
 export function looksLikeRallumiService(command, hints = []) {
   if (!command || !command.includes('server.mjs')) return false;
   if (!/(^|[/\s])node(\s|$)/.test(command) && !command.includes('/node')) return false;
-  if (hints.some(hint => hint && command.includes(hint))) return true;
-  return command.includes('Rallumi Preview') || command.includes('/service/server.mjs') || command.includes('\\service\\server.mjs');
+  const roots = hints.filter(hint => hint && hint.startsWith('/'));
+  const entries = roots.map(root => root.replace(/\/$/, '') + (root.replace(/\/$/, '').endsWith('/service') ? '/server.mjs' : '/service/server.mjs'));
+  return entries.some(entry => command.includes(entry + ' ') || command.endsWith(entry))
+    || /\/Library\/Application Support\/Rallumi Preview\/install\/service\/server\.mjs(?:\s|$)/.test(command);
 }
 
 function rallumiListenerPids(port, hints) {

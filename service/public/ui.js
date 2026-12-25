@@ -1433,10 +1433,6 @@ $('compose').onsubmit=async e=>{
     if (roomId===id) { renderPendingSend();fail(e); }
   }finally{sending=false;controls();}
 };
-$('fix-input').onclick=()=>{
-  persistComposer();
-  location.reload();
-};
 function optionsInto(id, items, fallback, value) {
   const select = $(id);
   select.replaceChildren(new Option(fallback,''));

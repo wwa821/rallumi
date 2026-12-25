@@ -171,6 +171,8 @@ test('process command matching only accepts the Rallumi node service', () => {
   assert.equal(looksLikeRallumiService('/opt/homebrew/bin/node /Users/me/Library/Application Support/Rallumi Preview/install/service/server.mjs'), true);
   assert.equal(looksLikeRallumiService('/usr/bin/python /tmp/server.mjs'), false);
   assert.equal(looksLikeRallumiService('/opt/homebrew/bin/node /tmp/other-app.mjs'), false);
+  assert.equal(looksLikeRallumiService('/opt/homebrew/bin/node /tmp/unrelated/service/server.mjs'), false);
+  assert.equal(looksLikeRallumiService('/opt/homebrew/bin/node /tmp/rallumi/service/server.mjs', ['/tmp/rallumi']), true);
 });
 
 test('legacy service without shutdown can still be stopped by verified pid', async () => {
