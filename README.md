@@ -7,18 +7,19 @@
 
 <p align="center">
   <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-Preview-macOS.zip">Download for macOS</a></strong>
-  &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-for-Codex.mp4">Full demo · 29s MP4</a>
   &nbsp; · &nbsp; <a href="#get-started">Get started</a>
   &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.0">Release notes</a>
 </p>
 
-[![Rallumi in action. Research and QA bring context from separate Codex conversations to a single release decision.](docs/images/rallumi-demo.gif)](https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-for-Codex.mp4)
+https://github.com/user-attachments/assets/6609a018-049d-4a00-b98b-06d0dfd573a6
+
+<sub>Rallumi in the Codex sidebar · 26 seconds · Sample conversations in a recreated desktop window.</sub>
 
 ## From separate chats to a shared decision
 
 > **You**  `@Lead Can we ship offline mode today?`
 
-In the demo, **Research** remembers the promise from the product brief. Edits must sync when the user reconnects. **QA** has already found a duplicate note after a reconnect. **Lead** puts the release on hold and names the fix and the test needed to ship.
+**Research** brings in the product promise from an earlier Codex chat. Offline edits must sync on reconnect. **QA** reports that reconnecting duplicates a note. **Lead** makes the call to hold the release, fix the duplicate, and rerun the sync test.
 
 ### Keep the context you already built
 
@@ -47,7 +48,7 @@ Drag an arrow from a lead to a direct report in **Members**. Give a lead several
 
    > `@Coordinator Ask Research and Review for the top two risks in a launch plan.`
 
-A new installation starts with an empty group and four agents. Each gets a Codex chat on its first task. The demo uses a fictional team. Choose **Language** in the sidebar for English or Simplified Chinese.
+A new installation starts with an empty group and four agents. Each gets a Codex chat on its first task. Choose **Language** in the sidebar for English or Simplified Chinese.
 
 **Where your work goes.** Rallumi stores group settings, messages, and attachments on your Mac. Tasks run through your signed-in Codex account. Removing a group message does not erase it from a linked Codex conversation.
 

@@ -2,7 +2,9 @@
 
 Rallumi brings your existing OpenAI Codex conversations into a group chat in the Codex sidebar. Link a conversation to each specialist, set reporting lines, and ask a lead to bring the answers together.
 
-[Download for macOS](https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-Preview-macOS.zip) · [Watch the 29-second demo](https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-for-Codex.mp4)
+[Download for macOS](https://github.com/wwa821/rallumi/releases/download/v0.4.0/Rallumi-Preview-macOS.zip)
+
+https://github.com/user-attachments/assets/6609a018-049d-4a00-b98b-06d0dfd573a6
 
 ## What’s new
 
