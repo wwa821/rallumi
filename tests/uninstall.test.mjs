@@ -71,6 +71,7 @@ function runUninstall(home, args, extraEnv = {}) {
         ...process.env,
         HOME: home,
         CODEX_HOME: extraEnv.CODEX_HOME || path.join(home, '.codex'),
+        RALLUMI_CODEX_CLI: '',
         PATH: extraEnv.PATH || `/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
         ROOM_PORT: extraEnv.ROOM_PORT || process.env.ROOM_PORT || '4321',
         ...extraEnv
@@ -114,7 +115,7 @@ test('default uninstall keeps group data and unregisters the plugin through Code
   const fake = await writeFakeCodex(home);
   const port = String(await freePort());
   const result = await runUninstall(home, ['--yes'], {
-    PATH: `${fake.bin}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
+    RALLUMI_CODEX_CLI: fake.cli,
     ROOM_PORT: port
   });
   assert.equal(result.code, 0, result.output);
@@ -135,7 +136,7 @@ test('confirmed deletion removes Rallumi data and leaves Codex home alone', asyn
   const fake = await writeFakeCodex(home);
   const port = String(await freePort());
   const refused = await runUninstall(home, ['--yes', '--delete-data'], {
-    PATH: `${fake.bin}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
+    RALLUMI_CODEX_CLI: fake.cli,
     ROOM_PORT: port
   });
   assert.notEqual(refused.code, 0, refused.output);
@@ -143,7 +144,7 @@ test('confirmed deletion removes Rallumi data and leaves Codex home alone', asyn
   assert.equal(await exists(path.join(base, 'install')), true);
 
   const result = await runUninstall(home, ['--yes', '--delete-data', '--confirm-delete-data', 'DELETE ALL RALLUMI DATA'], {
-    PATH: `${fake.bin}:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
+    RALLUMI_CODEX_CLI: fake.cli,
     ROOM_PORT: port
   });
   assert.equal(result.code, 0, result.output);

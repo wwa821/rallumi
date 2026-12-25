@@ -142,9 +142,14 @@ done
 
 desktop_cli='Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
 codex_cli=
-for candidate in "/Applications/ChatGPT.app/$desktop_cli" "/Applications/Codex.app/$desktop_cli" \
-                 "$HOME/Applications/ChatGPT.app/$desktop_cli" "$HOME/Applications/Codex.app/$desktop_cli" \
-                 "$(command -v codex || true)"; do
+if [[ -v RALLUMI_CODEX_CLI ]]; then
+  candidates=("$RALLUMI_CODEX_CLI")
+else
+  candidates=("/Applications/ChatGPT.app/$desktop_cli" "/Applications/Codex.app/$desktop_cli"
+              "$HOME/Applications/ChatGPT.app/$desktop_cli" "$HOME/Applications/Codex.app/$desktop_cli"
+              "$(command -v codex || true)")
+fi
+for candidate in "${candidates[@]}"; do
   if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" plugin --help >/dev/null 2>&1; then
     codex_cli=$candidate
     break
@@ -183,7 +188,7 @@ else
       "请打开 Codex，移除 Rallumi 插件；如果仍列出 rallumi-preview 来源，也请一并移除。"
 fi
 
-if /bin/launchctl print "$launch_domain/$label" >/dev/null 2>&1; then
+if [[ -f "$launch_plist" ]] && /bin/launchctl print "$launch_domain/$label" >/dev/null 2>&1; then
   /bin/launchctl bootout "$launch_domain/$label" ||
     fail "Could not stop the previous Rallumi login service." "无法停止先前的 Rallumi 登录服务。"
 fi
