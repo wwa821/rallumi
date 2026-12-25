@@ -162,7 +162,10 @@ export async function ensureCurrentService({
   if (current.state === 'current') return current;
   if (closing()) throw Error('Plugin is closing');
   if (current.state === 'stale' || current.state === 'unauthorized' || await portIsOpen(port)) {
-    await stopRallumiService({ port, token, hints, requireStopped: current.state === 'stale' });
+    const result = await stopRallumiService({ port, token, hints, requireStopped: current.state === 'stale' });
+    // The service opens SQLite before listening. Never launch a second writer
+    // when the previous service or an unrelated app still owns the port.
+    if (!result.stopped) throw Error('Rallumi port is still in use');
   }
   if (closing()) throw Error('Plugin is closing');
   await start();

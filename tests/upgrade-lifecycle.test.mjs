@@ -127,6 +127,24 @@ test('matching healthy service is reused and a mismatched service is replaced', 
   }
 });
 
+test('an occupied port prevents launching a second database writer', async () => {
+  const port = await freePort();
+  const origin = 'http://127.0.0.1:' + port;
+  const listener = http.createServer((_req, res) => res.writeHead(404).end());
+  await listen(listener, port);
+  try {
+    let started = false;
+    await assert.rejects(ensureCurrentService({
+      origin, port, token: 'test', expected: loadServiceIdentity(serviceRoot, pluginJson),
+      start() { started = true; throw Error('Unexpected start'); }
+    }), /port is still in use/);
+    assert.equal(started, false);
+    assert.equal(await portIsOpen(port), true);
+  } finally {
+    await closeServer(listener);
+  }
+});
+
 test('upgrade shutdown stops an authenticated Rallumi service and leaves unrelated listeners alone', async () => {
   const dir = await makeTempDir();
   const { token, tokenFile } = await writeToken(dir);
