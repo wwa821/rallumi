@@ -2,9 +2,24 @@ import { fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { loadServiceIdentity } from '../../service/identity.mjs';
+import {
+  ensureCurrentService, inspectRunningService, portIsOpen, serviceOrigin, stopRallumiService
+} from '../../service/lifecycle.mjs';
+import { version } from '../../service/version.mjs';
+import { logRelayFailure } from './relay-log.mjs';
+import { logPluginEvent } from './plugin-log.mjs';
 
-const origin='http://127.0.0.1:4321';
+const hungHealthLimit = 3;
+
+const port=Number(process.env.ROOM_PORT || 4321);
+const origin=serviceOrigin(port);
 const tokenFile=process.env.RALLUMI_TOKEN_FILE;
+const serviceRoot=fileURLToPath(new URL('../../service', import.meta.url));
+const pluginRoot=fileURLToPath(new URL('.', import.meta.url));
+const expectedIdentity=loadServiceIdentity(serviceRoot, path.join(pluginRoot, '.codex-plugin', 'plugin.json'));
 const resourceUri='ui://rallumi/preview-v5';
 const mimeType='text/html;profile=mcp-app';
 const resource={uri:resourceUri,name:'Rallumi',mimeType};
@@ -45,37 +60,126 @@ const writes=new Set([
   'native-queue/cancel','native-queue/stop-sync','attachment','file/open'
 ]);
 
-let service, starting, closing=false;
+let service, starting, closing=false, healthFailures=0;
+const expectedStops=new WeakSet();
 const serviceEntry=new URL('../../service/server.mjs',import.meta.url);
-async function ensureService(headers) {
-  async function healthy() {
-    try {
-      const response=await fetch(origin+'/api/health',{headers,signal:AbortSignal.timeout(700)});
-      return response.ok && (await response.json()).app==='rallumi-preview';
-    } catch { return false; }
+const serviceHints=[serviceRoot, pluginRoot, 'Rallumi Preview'];
+function markExpectedStop(child=service) {
+  if (child) expectedStops.add(child);
+}
+async function pluginToken() {
+  return (await readFile(tokenFile,'utf8')).trim();
+}
+function serviceAlive(child=service) {
+  return !!child && child.exitCode==null && child.signalCode==null;
+}
+async function currentService(token) {
+  return inspectRunningService({ origin, token, expected: expectedIdentity });
+}
+async function waitUntilCurrent(token, attempts) {
+  for (let attempt=0; attempt<attempts; attempt++) {
+    if ((await currentService(token)).state==='current') return true;
+    await delay(100);
   }
-  if (await healthy()) return;
-  if (closing) throw Error('Plugin is closing');
-  starting ??= (async()=>{
-    if (!service) {
-      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','inherit','ipc']});
+  return (await currentService(token)).state==='current';
+}
+async function recoverHungService(token) {
+  const child=service;
+  if (serviceAlive(child)) {
+    markExpectedStop(child);
+    child.kill('SIGTERM');
+    const exited=await Promise.race([
+      new Promise(resolve=>child.once('exit',()=>resolve(true))),
+      delay(1500).then(()=>false)
+    ]);
+    if (!exited && serviceAlive(child)) child.kill('SIGKILL');
+    if (service===child) service=undefined;
+  }
+  await stopRallumiService({ port, token, hints: serviceHints, requireStopped: false });
+  healthFailures=0;
+  await delay(100);
+}
+async function startCurrentService(token) {
+  await ensureCurrentService({
+    origin, port, token, expected: expectedIdentity,
+    hints: serviceHints,
+    closing: () => closing,
+    start: async () => {
+      if (service) {
+        markExpectedStop(service);
+        service.kill('SIGKILL');
+        service=undefined;
+      }
+      const child=fork(serviceEntry,[],{stdio:['ignore','ignore','ignore','ipc']});
       service=child;
       const cleared=()=>{if(service===child) service=undefined;};
-      child.once('exit',cleared);
-      child.once('error',cleared);
+      child.once('exit',(code,signal)=>{
+        if (!closing && !expectedStops.has(child)) {
+          logPluginEvent('service_exit',{pid:child.pid,code,signal});
+        }
+        cleared();
+      });
+      child.once('error',error=>{
+        logPluginEvent('start_failed',{message:error?.message || String(error)});
+        cleared();
+      });
     }
-    for(let attempt=0;attempt<40;attempt++) {
-      if (await healthy()) return;
-      await delay(100);
+  });
+}
+async function ensureService() {
+  if (closing) throw Error('Plugin is closing');
+  const token=await pluginToken();
+  if ((await currentService(token)).state==='current') {
+    healthFailures=0;
+    return;
+  }
+  if (starting) {
+    await starting;
+    return;
+  }
+  starting ??= (async()=>{
+    const latest=await currentService(token);
+    if (latest.state==='current') {
+      healthFailures=0;
+      return;
     }
-    throw Error('Rallumi did not start');
+    if (latest.state==='stale' || latest.state==='unauthorized') {
+      healthFailures=0;
+      logPluginEvent('replace_stale',{state:latest.state,version:latest.health?.version});
+      try {
+        await startCurrentService(token);
+      } catch (error) {
+        logPluginEvent('start_failed',{state:latest.state,message:error?.message || String(error)});
+        throw error;
+      }
+      return;
+    }
+    const occupied=serviceAlive() || await portIsOpen(port);
+    if (occupied) {
+      if (await waitUntilCurrent(token, 8)) {
+        healthFailures=0;
+        return;
+      }
+      healthFailures++;
+      if (healthFailures<hungHealthLimit) throw Error('Rallumi did not start');
+      logPluginEvent('recover_hung',{healthFailures,port});
+      await recoverHungService(token);
+    }
+    try {
+      await startCurrentService(token);
+    } catch (error) {
+      logPluginEvent('start_failed',{message:error?.message || String(error)});
+      throw error;
+    }
+    healthFailures=0;
   })().finally(()=>{starting=undefined;});
   await starting;
 }
 
 function stopService() {
   closing=true;
-  service?.kill();
+  markExpectedStop(service);
+  if (serviceAlive()) service.kill('SIGKILL');
 }
 process.once('exit',stopService);
 for(const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>process.exit(0));
@@ -90,9 +194,9 @@ async function relay(args) {
       (args.binary && (args.method!=='POST' || route!=='attachment'))) {
     throw rpcError(-32602,'该请求不属于 Rallumi 群聊');
   }
-  const options={method:args.method,signal:AbortSignal.timeout(25000),headers:new Headers()};
+  const options={method:args.method,signal:AbortSignal.timeout(25000),headers:new Headers({Connection:'close'})};
   try {
-    options.headers.set('Authorization','Bearer '+(await readFile(tokenFile,'utf8')).trim());
+    options.headers.set('Authorization','Bearer '+(await pluginToken()));
   } catch {
     return {status:503,type:'application/json',body:JSON.stringify({error:'请重新运行安装 Rallumi，修复本机连接'})};
   }
@@ -102,13 +206,14 @@ async function relay(args) {
     options.body=args.binary ? Buffer.from(args.body || '','base64') : args.body;
   }
   try {
-    await ensureService(options.headers);
+    await ensureService();
     const response=await fetch(target,options);
     const type=response.headers.get('content-type') || 'application/octet-stream';
     const binary=!type.startsWith('application/json');
     const body=binary ? Buffer.from(await response.arrayBuffer()).toString('base64') : await response.text();
     return {status:response.status,type,binary,body};
-  } catch {
+  } catch (error) {
+    logRelayFailure(error,{route:args.route,method:args.method});
     return {status:503,type:'application/json',body:JSON.stringify({error:'暂时无法连接 Rallumi 本机服务'})};
   }
 }
@@ -124,7 +229,7 @@ async function handle(method,params={}) {
         protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(params.protocolVersion)
           ? params.protocolVersion : '2025-11-25',
         capabilities:{tools:{},resources:{}},
-        serverInfo:{name:'rallumi',version:'0.3.4',icons:[icon]}
+        serverInfo:{name:'rallumi',version,icons:[icon]}
       };
     case 'ping': return {};
     case 'tools/list': return {tools:[tool,bridge]};

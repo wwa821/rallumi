@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run npm test
+        run: bash scripts/run-ci-tests.sh
+      - run: node scripts/check-i18n.mjs
+      - run: npm run check:panel
+      - name: Syntax-check installer and modules
+        run: |
+          zsh -n "Install Rallumi.command"
+          zsh -n "Uninstall Rallumi.command"
+          node --check setup.mjs
+          node --check uninstall.mjs
+          node --check plugins/rallumi/server.mjs
+          node --check plugins/rallumi/build-panel.mjs
+          node --check plugins/rallumi/relay-log.mjs
+          node --check plugins/rallumi/plugin-log.mjs
+          node --check scripts/sync-version.mjs
+          bash -n scripts/run-ci-tests.sh
+          find service plugins scripts tests -name '*.mjs' -print0 | xargs -0 -n1 node --check

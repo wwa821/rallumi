@@ -2,6 +2,15 @@ import { t, diagnostic, language, setLanguage } from './i18n.js';
 import { copyText, flashButtonLabel, markdownBody } from './markdown.js?v=open-output';
 import { mountOrganization } from './organization.js?v=member-roster-selection';
 import { everyoneMention, searchRank } from './mentions.js';
+import { createComposerDraftStore } from './composer-drafts.js';
+import {
+  downloadTextFile,
+  exportGroupMarkdown,
+  isPanelVisibleMessage,
+  markdownFilename,
+  searchShownMessages,
+  shownPanelMessages
+} from './history-tools.js';
 const $=id=>document.getElementById(id);
 const productName=$('product-name').textContent;
 const transport=globalThis.rallumiTransport;
@@ -16,6 +25,8 @@ const pendingSends = new Map();
 const attachmentsByRoom = new Map();
 const skillsByRoom = new Map();
 const tasksByRoom = new Map();
+const composerDrafts = createComposerDraftStore();
+let persistTimer;
 let taskEditor, taskViewKey;
 let profileDraft, settingsMember, settingsRequest = 0, skillRequest = 0, skillOptions = [];
 let selectedSkill, skillLoading = false, skillError = '';
@@ -31,6 +42,7 @@ function updateLanguage(value) {
   groupKey=memberKey=appearanceKey='';
   taskViewKey=undefined;
   setNewMessageCount(newMessageCount);
+  refreshHistorySearch({preserveIndex:true});
 }
 let historyDay = '', newMessageCount = 0;
 let stopping=false;
@@ -127,6 +139,7 @@ function mention(name, range = mentionRange) {
     if (!space && /^[ \t]/u.test(suffix)) input.setSelectionRange(input.selectionEnd+1,input.selectionEnd+1);
   }
   input.focus({preventScroll:true});
+  persistComposer();
   controls();
 }
 function closeMentions() {
@@ -192,6 +205,9 @@ function showMentions() {
 }
 function memberColor(name) {
   return state.members.find(member=>member.name===name)?.color ?? 0;
+}
+function displayAgentName(name) {
+  return name==='子 Agent' || String(name).startsWith('子 Agent ') ? diagnostic(name) : name;
 }
 const profileColors=[
   ['墨蓝','#344e78'],['湖蓝','#087ca7'],['靛青','#4b50a5'],['岩青','#3c5960'],
@@ -308,7 +324,7 @@ function row(name,text,note,attachments = [],skill,contributors=[]){
   if (skill) a.append(el('div','skill-chip',skillCaption(skill)));
   if (contributors.length) {
     const credits=el('div','message-contributors');
-    credits.append(el('span','',t('贡献成员')),...contributors.map(label=>memberTint(el('span','contributor c'+memberColor(label),label),label)));
+    credits.append(el('span','',t('贡献成员')),...contributors.map(label=>memberTint(el('span','contributor c'+memberColor(label),displayAgentName(label)),label)));
     a.append(credits);
   }
   if (name!=='你') line.append(settingsAvatar(name));
@@ -344,6 +360,8 @@ function controls(){
   $('open-group-settings').disabled = !connected || !roomId;
   $('open-tasks').disabled = !connected || !roomId;
   $('open-organization').disabled = !connected || !roomId;
+  $('open-history-search').disabled = !connected || !roomId;
+  $('export-history').disabled = !connected || !roomId;
   $('pick-skill').disabled = !connected || !state?.members.length;
   if ($('guide').open) updateGuide();
   $('pause').disabled=!connected || !roomId || !!state?.managing || stopping;
@@ -383,7 +401,122 @@ $('jump-to-latest').onclick=()=>{
   $('message').focus({preventScroll:true});
 };
 function visibleMessage(snapshot,message) {
-  return snapshot.showAgentInteractions!==false || !(message.interaction || message.kind==='question');
+  return isPanelVisibleMessage(snapshot, message);
+}
+function historyAuthorLabel(author) {
+  if (author==='你') return t('你');
+  if (author==='系统') return t('系统');
+  return displayAgentName(author);
+}
+function currentShownMessages(snapshot=state) {
+  if (!snapshot) return [];
+  return shownPanelMessages(snapshot, { dayKey: date => messageDate.format(date) });
+}
+let historySearchMatches = [];
+let historySearchIndex = 0;
+let historySearchTimer;
+let historyExportTimer;
+function clearHistorySearchHighlight() {
+  for (const node of $('history').querySelectorAll('.search-match-current')) node.classList.remove('search-match-current');
+}
+function updateHistorySearchCount() {
+  const count=$('history-search-count');
+  const query=$('history-search-input').value.trim();
+  if (!query) count.textContent='';
+  else if (!historySearchMatches.length) count.textContent=t('没有匹配');
+  else count.textContent=t('{0} / {1}', historySearchIndex+1, historySearchMatches.length);
+  $('history-search-prev').disabled=!historySearchMatches.length;
+  $('history-search-next').disabled=!historySearchMatches.length;
+}
+function jumpToHistoryMatch(id) {
+  const target=$('message-'+id);
+  if (!target || target.hidden) return;
+  clearHistorySearchHighlight();
+  target.scrollIntoView({block:'center'});
+  target.classList.add('search-match-current');
+  clearTimeout(historySearchTimer);
+  historySearchTimer=setTimeout(()=>target.classList.remove('search-match-current'),1600);
+}
+function refreshHistorySearch({preserveIndex=false, jump=false}={}) {
+  if ($('history-search').hidden) return;
+  const query=$('history-search-input').value;
+  const previousId=historySearchMatches[historySearchIndex]?.id;
+  historySearchMatches=searchShownMessages(currentShownMessages(), query, { authorLabel: historyAuthorLabel });
+  if (!historySearchMatches.length) historySearchIndex=0;
+  else if (preserveIndex) {
+    const kept=historySearchMatches.findIndex(message=>message.id===previousId);
+    historySearchIndex=kept>=0 ? kept : Math.min(historySearchIndex, historySearchMatches.length-1);
+  } else historySearchIndex=0;
+  updateHistorySearchCount();
+  if (jump && historySearchMatches.length) jumpToHistoryMatch(historySearchMatches[historySearchIndex].id);
+  else if (preserveIndex && historySearchMatches.length) {
+    const target=$('message-'+historySearchMatches[historySearchIndex].id);
+    if (target && !target.hidden) target.classList.add('search-match-current');
+  } else if (!historySearchMatches.length) clearHistorySearchHighlight();
+}
+function moveHistorySearch(step) {
+  if (!historySearchMatches.length) return;
+  historySearchIndex=(historySearchIndex+step+historySearchMatches.length)%historySearchMatches.length;
+  updateHistorySearchCount();
+  jumpToHistoryMatch(historySearchMatches[historySearchIndex].id);
+}
+function openHistorySearch() {
+  if (matchMedia('(max-width:480px)').matches) setSidebarCollapsed(true);
+  $('history-search').hidden=false;
+  $('open-history-search').setAttribute('aria-expanded','true');
+  refreshHistorySearch({jump:true});
+  $('history-search-input').focus({preventScroll:true});
+  $('history-search-input').select();
+}
+function closeHistorySearch() {
+  if ($('history-search').hidden) return;
+  $('history-search').hidden=true;
+  $('open-history-search').setAttribute('aria-expanded','false');
+  $('history-search-input').value='';
+  historySearchMatches=[];
+  historySearchIndex=0;
+  updateHistorySearchCount();
+  clearHistorySearchHighlight();
+  clearTimeout(historySearchTimer);
+}
+function showHistoryExportStatus(text) {
+  const status=$('history-export-status');
+  status.hidden=!text;
+  status.textContent=text || '';
+  clearTimeout(historyExportTimer);
+  if (text) historyExportTimer=setTimeout(()=>{ status.hidden=true; status.textContent=''; },2400);
+}
+async function exportCurrentGroup() {
+  if (!state?.roomId) return;
+  const group=state.groups.find(entry=>entry.id===state.roomId);
+  const exportedAt=new Date();
+  const markdown=exportGroupMarkdown({
+    groupName: group?.name || productName,
+    exportedAt,
+    messages: currentShownMessages(),
+    allMessages: state.messages,
+    authorLabel: historyAuthorLabel,
+    labels: {
+      group: t('群聊'),
+      exportedAt: t('导出时间'),
+      replyTo: t('引用'),
+      quoteUnavailable: t('引用消息已不可用'),
+      message: t('消息'),
+      attachments: t('附件')
+    }
+  });
+  const filename=markdownFilename(group?.name || productName, exportedAt);
+  try {
+    if (!transport && downloadTextFile(filename, markdown)) {
+      showHistoryExportStatus(t('已下载 Markdown'));
+      return;
+    }
+    await copyText(markdown);
+    showHistoryExportStatus(t('已复制 Markdown'));
+  } catch (error) {
+    showHistoryExportStatus(t('无法导出群聊记录'));
+    fail(error);
+  }
 }
 function render(s){
   const previousRoomId=state?.roomId;
@@ -405,7 +538,7 @@ function render(s){
   $('roomname').textContent = groupName;
   $('room-member-count').textContent = currentGroup ? '('+s.members.length+')' : '';
   document.title = currentGroup ? groupName + ' · ' + productName : productName;
-  const nextGroupKey = JSON.stringify([s.groups,s.archivedGroups]);
+  const nextGroupKey = JSON.stringify([language,s.roomId,s.groups,s.archivedGroups]);
   const groupListChanged=groupKey!==nextGroupKey;
   if (groupListChanged) {
     groupKey = nextGroupKey;
@@ -414,10 +547,18 @@ function render(s){
     $('groups').replaceChildren(...s.groups.map(group=>{
       const button = el('button','group-link');
       const label=el('span','group-link-name',group.name);
-      button.title=group.name;
-      button.setAttribute('aria-label',group.name);
+      const pending=Number(group.pendingApprovals)||0;
+      const showBadge=pending>0 && group.id!==s.roomId;
+      const approvalLabel=pending===1 ? t('{0}：1 项待审批',group.name) : t('{0}：{1} 项待审批',group.name,pending);
+      button.title=showBadge ? approvalLabel : group.name;
+      button.setAttribute('aria-label',showBadge ? approvalLabel : group.name);
       button.dataset.groupId=group.id;
       button.append(groupAvatar(group),label);
+      if (showBadge) {
+        const badge=el('span','group-approval-badge',pending>99 ? '99+' : String(pending));
+        badge.setAttribute('aria-hidden','true');
+        button.append(badge);
+      }
       button.type = 'button';
       button.onclick = () => {
         if (matchMedia('(max-width:480px)').matches) setSidebarCollapsed(true);
@@ -447,7 +588,7 @@ function render(s){
     }
   }
   $('open-organization').title = t('群成员（{0}）',s.members.length);
-  $('emptyhint').textContent = !s.roomId ? '从左侧新建群聊，或恢复已归档的群聊。' : s.members.length ? t('向全体提问，或在群成员里点名。') : t('先在群成员里添加你的协作伙伴。');
+  $('emptyhint').textContent = !s.roomId ? t('从左侧新建群聊，或恢复已归档的群聊。') : s.members.length ? t('向全体提问，或在群成员里点名。') : t('先在群成员里添加你的协作伙伴。');
   $('status').textContent=s.paused ? t('已暂停') : '';
   $('pause').textContent=s.paused?t('继续讨论'):t('暂停讨论');
   const key=JSON.stringify([language,s.roomId,s.members.map(m=>[m.id,m.name,m.role,m.color,m.avatarId,m.colorHex])]);
@@ -557,6 +698,7 @@ function render(s){
   const retries = new Set(s.retries || []);
   for (const actions of $('history').querySelectorAll('[data-retry]')) actions.hidden=!retries.has(actions.dataset.retry);
   historyCount=s.messages.length;
+  refreshHistorySearch({preserveIndex:true, jump:false});
   const pending=pendingSends.get(s.roomId);
   if (pending && s.messages.some(msg=>msg.clientSendId===pending.clientSendId || msg.id===pending.messageId)) {
     pendingSends.delete(s.roomId);
@@ -614,7 +756,7 @@ function render(s){
   if($('approvals').dataset.key!==approvalKey){
     $('approvals').dataset.key=approvalKey;
     $('approvals').replaceChildren(...s.approvals.map(a=>{
-      const box=el('div','request');box.append(el('strong','',t('{0} 请求审批',a.name)),el('pre','',a.detail));
+      const box=el('div','request');box.append(el('strong','',t('{0} 请求审批',a.name)),el('pre','',String(a.detail||'').split('\n').map(line=>diagnostic(line)).join('\n')));
       for(const allow of [false,true]){
         const b=el('button','',allow?t('允许本次'):t('拒绝'));b.disabled=allow&&!a.allow;
         b.onclick=()=>api('approval',{id:a.id,allow}).catch(fail);box.append(b);
@@ -838,6 +980,7 @@ $('guide-insert').onclick=()=>{
   input.value=$('guide-example').textContent;
   $('guide').close();
   input.focus({preventScroll:true});
+  persistComposer();
   controls();
 };
 $('guide-members').onclick=()=>{
@@ -869,13 +1012,59 @@ $('group-settings-form').onsubmit=async event=>{
     $('group-settings-status').textContent=diagnostic(error.message);
   } finally { save.disabled=false; }
 };
+function snapshotComposer(id = roomId) {
+  return {
+    text: id === roomId ? $('message').value : (drafts.get(id) || ''),
+    replyTo: repliesByRoom.get(id) || null,
+    skill: skillsByRoom.get(id) || null
+  };
+}
+function persistComposer(id = roomId) {
+  if (id === roomId) {
+    clearTimeout(persistTimer);
+    drafts.set(id, $('message').value);
+  }
+  return composerDrafts.save(id, snapshotComposer(id));
+}
+function persistComposerSoon() {
+  drafts.set(roomId, $('message').value);
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => persistComposer(), 120);
+}
+function restoreComposer(id) {
+  const saved = composerDrafts.load(id);
+  if (!saved) {
+    if (!drafts.has(id)) drafts.set(id, '');
+    return;
+  }
+  drafts.set(id, saved.text || '');
+  if (saved.replyTo) repliesByRoom.set(id, saved.replyTo);
+  else repliesByRoom.delete(id);
+  if (saved.skill) skillsByRoom.set(id, saved.skill);
+  else skillsByRoom.delete(id);
+}
+function hydrateComposerDrafts() {
+  const rooms = composerDrafts.loadAll();
+  for (const [id, draft] of Object.entries(rooms)) {
+    const room = Number(id);
+    drafts.set(room, draft.text || '');
+    if (draft.replyTo) repliesByRoom.set(room, draft.replyTo);
+    if (draft.skill) skillsByRoom.set(room, draft.skill);
+  }
+}
 function openGroup(id, {openMembers=false}={}) {
-  if (stream) drafts.set(roomId, $('message').value);
+  if (stream) {
+    drafts.set(roomId, $('message').value);
+    persistComposer(roomId);
+  }
   stream?.close();
   setNewMessageCount(0);
+  closeHistorySearch();
+  showHistoryExportStatus('');
   roomId = id;
   connected = false;
   state = null;
+  restoreComposer(id);
   renderReplyDraft();
   historyCount = -1;
   closeMentions();
@@ -889,6 +1078,7 @@ function openGroup(id, {openMembers=false}={}) {
   renderTasks();
   memberKey = '';
   $('message').value = drafts.get(id) || '';
+  renderReplyDraft();
   renderDraftFiles();
   $('room-member-count').textContent = '';
   $('status').textContent = t('正在连接');
@@ -956,8 +1146,28 @@ document.addEventListener('keydown',event=>{
   if (event.key==='Escape' && groupMenuTarget) {
     event.preventDefault();
     closeGroupMenu(true);
+    return;
+  }
+  if (event.key==='Escape' && !$('history-search').hidden && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    closeHistorySearch();
   }
 });
+$('open-history-search').onclick=()=>{
+  if ($('history-search').hidden) openHistorySearch();
+  else closeHistorySearch();
+};
+$('history-search-close').onclick=()=>closeHistorySearch();
+$('history-search-prev').onclick=()=>moveHistorySearch(-1);
+$('history-search-next').onclick=()=>moveHistorySearch(1);
+$('history-search-input').oninput=()=>refreshHistorySearch({jump:true});
+$('history-search-input').onkeydown=event=>{
+  if (event.key==='Enter') {
+    event.preventDefault();
+    moveHistorySearch(event.shiftKey ? -1 : 1);
+  }
+};
+$('export-history').onclick=()=>{ void exportCurrentGroup(); };
 function editGroup(group=null) {
   groupEditTarget=group;
   closeGroupMenu();
@@ -1036,6 +1246,7 @@ function jumpToQuote(id) {
 }
 $('cancel-reply').onclick=()=>{
   repliesByRoom.delete(roomId);
+  persistComposer();
   renderReplyDraft();
   $('message').focus();
 };
@@ -1070,6 +1281,7 @@ function messageActions(message,id) {
   reply.setAttribute('aria-label',reply.title);
   reply.onclick=()=>{
     repliesByRoom.set(id,message.id);
+    persistComposer();
     renderReplyDraft();
     $('message').focus({preventScroll:true});
   };
@@ -1107,7 +1319,9 @@ $('hide-message').onclick=()=>removeMessage(false);
 $('reset-message').onclick=()=>removeMessage(true);
 $('close-remove-message').onclick=()=>$('remove-message').close();
 updateLanguage('en');
+hydrateComposerDrafts();
 openGroup(roomId);
+addEventListener('pagehide',()=>persistComposer());
 function draftFiles(id = roomId) {
   if (!attachmentsByRoom.has(id)) attachmentsByRoom.set(id,[]);
   return attachmentsByRoom.get(id);
@@ -1133,7 +1347,7 @@ function renderDraftFiles() {
     const remove = el('button','','×');
     remove.type = 'button';
     remove.setAttribute('aria-label',t('移除待发送 Skill'));
-    remove.onclick = () => { skillsByRoom.delete(roomId); renderDraftFiles(); controls(); };
+    remove.onclick = () => { skillsByRoom.delete(roomId); persistComposer(); renderDraftFiles(); controls(); };
     const edit = el('button','skill-edit',skillCaption(skill));
     edit.type = 'button';
     edit.setAttribute('aria-label',t('编辑 {0}',skillCaption(skill)));
@@ -1211,9 +1425,11 @@ $('compose').onsubmit=async e=>{
     if (repliesByRoom.get(id)===replyTo) repliesByRoom.delete(id);
     renderReplyDraft();
     if (skillsByRoom.get(id)===skill) skillsByRoom.delete(id);
+    persistComposer(id);
     renderDraftFiles();
   } catch(e){
     pendingSends.delete(id);
+    persistComposer(id);
     if (roomId===id) { renderPendingSend();fail(e); }
   }finally{sending=false;controls();}
 };
@@ -1641,7 +1857,7 @@ function renderSkillResults() {
   $('skill-list').replaceChildren(rows);
   const selected = skillOptions.find(skill=>skill.id===selectedSkill);
   $('apply-skill').disabled = !selected || !targets.length || skillLoading;
-  $('apply-skill').textContent = selected ? t('添加 {0}',selected.name) : '添加到消息';
+  $('apply-skill').textContent = selected ? t('添加 {0}',selected.name) : t('添加到消息');
   $('skill-all').textContent = targets.length === state.members.length ? t('清空') : t('全选');
 }
 async function loadSkills() {
@@ -1702,6 +1918,7 @@ $('apply-skill').onclick = () => {
   const targets = skillMembers();
   if (!skill || !targets.length) return;
   skillsByRoom.set(roomId,{id:skill.id,name:skill.name,targets});
+  persistComposer();
   renderDraftFiles();
   controls();
   $('skill-dialog').close();
@@ -1714,6 +1931,7 @@ composerInput.addEventListener('compositionstart',()=>{
   closeMentions();
 });
 composerInput.oninput = event => {
+  persistComposerSoon();
   if (composingMessage || event.isComposing) return;
   controls();
   showMentions();
@@ -1721,6 +1939,7 @@ composerInput.oninput = event => {
 composerInput.addEventListener('compositionend',()=>{
   composingMessage=false;
   compositionEndedAt=performance.now();
+  persistComposer();
   controls();
   if (document.activeElement===composerInput) showMentions();
 });
@@ -1728,6 +1947,7 @@ composerInput.onclick = showMentions;
 composerInput.onblur = () => {
   composingMessage=false;
   compositionEndedAt=-Infinity;
+  persistComposer();
   closeMentions();
 };
 function isComposerInputMethodKey(event) {
@@ -1778,6 +1998,7 @@ $('mention-open').onclick = () => {
   if (!/[@＠][\p{L}\p{N}_-]*$/u.test(prefix)) {
     input.setRangeText(prefix && !/\s$/.test(prefix) ? ' @' : '@',input.selectionStart,input.selectionEnd,'end');
   }
+  persistComposer();
   showMentions();
   controls();
 };

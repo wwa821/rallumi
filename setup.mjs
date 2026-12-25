@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { portIsOpen, stopRallumiService } from './service/lifecycle.mjs';
 
 const source = fileURLToPath(new URL('.', import.meta.url));
 const home = homedir();
@@ -12,7 +13,7 @@ const tokenFile = path.join(base, 'connection');
 const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
 
 const codex = process.argv[2];
-if (!codex || !path.isAbsolute(codex)) throw Error('缺少本机 Codex 路径');
+if (!codex || !path.isAbsolute(codex)) throw Error('Missing local Codex path / 缺少本机 Codex 路径');
 
 const paths = {
   ROOM_WORKSPACE: path.join(base, 'workspace'),
@@ -35,8 +36,42 @@ if (!existsSync(tokenFile)) {
     if (error.code !== 'EEXIST') throw error;
   }
 }
+const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '';
+await stopRallumiService({
+  port: Number(paths.ROOM_PORT),
+  token,
+  hints: [install, path.join(install, 'service'), source, path.join(source, 'service')],
+  requireStopped: false
+});
+if (await portIsOpen(Number(paths.ROOM_PORT))) {
+  throw Error('Port 4321 is still in use, so Rallumi install files cannot be updated safely / 端口 4321 仍被占用，无法安全更新 Rallumi 安装文件');
+}
+
+function replaceInstalledDirectory(from, to) {
+  const parent = path.dirname(to);
+  const name = path.basename(to);
+  const staging = path.join(parent, '.' + name + '.staging-' + process.pid);
+  const backup = path.join(parent, '.' + name + '.backup-' + process.pid);
+  rmSync(staging, { recursive: true, force: true });
+  rmSync(backup, { recursive: true, force: true });
+  cpSync(from, staging, { recursive: true });
+  const hadExisting = existsSync(to);
+  if (hadExisting) renameSync(to, backup);
+  try {
+    renameSync(staging, to);
+  } catch (error) {
+    if (hadExisting && existsSync(backup) && !existsSync(to)) renameSync(backup, to);
+    rmSync(staging, { recursive: true, force: true });
+    throw error;
+  }
+  rmSync(backup, { recursive: true, force: true });
+}
+
 for (const entry of ['.agents', 'plugins', 'service']) {
-  cpSync(path.join(source, entry), path.join(install, entry), { recursive: true });
+  replaceInstalledDirectory(path.join(source, entry), path.join(install, entry));
+}
+if (existsSync(path.join(source, 'package.json'))) {
+  cpSync(path.join(source, 'package.json'), path.join(install, 'package.json'));
 }
 const plugin = path.join(install, 'plugins', 'rallumi');
 const config = {

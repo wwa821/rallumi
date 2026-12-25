@@ -13,16 +13,23 @@ const diagnosticPatterns = Object.keys(english).filter(key => key.includes('{0}'
   return [key,new RegExp('^'+escaped.join('(.+?)')+'$','s')];
 });
 
+function translateDiagnostic(message) {
+  if (Object.hasOwn(english,message)) return t(message);
+  const matching = diagnosticPatterns.find(([,pattern])=>pattern.test(message));
+  return matching ? t(matching[0],...matching[1].exec(message).slice(1)) : message;
+}
+
 export function diagnostic(message) {
   if (typeof message !== 'string' || language !== 'en') return message;
-  if (Object.hasOwn(english,message)) return t(message);
+  const translated = translateDiagnostic(message);
+  if (translated !== message) return translated;
   if (message.includes(' · ')) {
     const at = message.indexOf(' · ');
     const detail = message.slice(at+3);
-    if (Object.hasOwn(english,detail)) return message.slice(0,at+3)+t(detail);
+    const translatedDetail = translateDiagnostic(detail);
+    if (translatedDetail !== detail) return message.slice(0,at+3)+translatedDetail;
   }
-  const matching = diagnosticPatterns.find(([,pattern])=>pattern.test(message));
-  return matching ? t(matching[0],...matching[1].exec(message).slice(1)) : message;
+  return message;
 }
 
 const attributes = ['aria-label', 'title', 'placeholder'];

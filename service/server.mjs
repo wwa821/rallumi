@@ -1,5 +1,4 @@
 import { openOutputFile } from './open-output.mjs';
-import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -10,7 +9,12 @@ import { validateGroupName } from './group-management.mjs';
 import { Room } from './room.mjs';
 import { conversationProject, listConversations, listLocalProjects, localProject } from './catalog.mjs';
 import { composeCatalog, turnOptions } from './compose.mjs';
-import { maxAttachment, storeAttachment, getAttachment, serveAttachment } from './attachments.mjs';
+import { maxAttachment, storeAttachment, getAttachment, serveAttachment, cleanupOrphanedAttachments } from './attachments.mjs';
+import { openDatabase } from './sqlite.mjs';
+import { loadServiceIdentity } from './identity.mjs';
+import { HttpError, classifyHttpError, logServerError } from './http-error.mjs';
+import { installServiceLog } from './service-log.mjs';
+import { version } from './version.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const cwd=path.resolve(process.env.ROOM_WORKSPACE || path.join(root,'..'));
@@ -21,19 +25,37 @@ const token=process.env.RALLUMI_TOKEN_FILE && (await readFile(process.env.RALLUM
 if (!/^[a-f0-9]{64}$/.test(token || '')) throw Error('缺少 Rallumi 本机连接凭证');
 const authorization=Buffer.from('Bearer '+token);
 await mkdir(dir,{recursive:true,mode:0o700});
+try {
+  installServiceLog({ dataDir: dir, serviceRoot: root, secrets: [token, 'Bearer '+token], version, pid: process.pid });
+} catch {}
 const rpc = new Codex();
 const clients = new Map();
 const rooms = new Map();
 const groupOperations = new Set();
 const roomMutations = new Map();
 const dbPath = path.join(dir,'room.sqlite');
-let db, notice;
+const identity = loadServiceIdentity(root);
+let db, notice, revision = 1, attachmentCleanup;
+const bootId = Date.now().toString(36);
+function currentRevision() {
+  return bootId+':'+revision;
+}
+function bumpRevision() {
+  revision++;
+}
 
 function groups(archived=false) {
   return db.prepare(`SELECT groups.id,groups.name,group_avatars.attachment_id AS avatarId FROM groups
     LEFT JOIN group_avatars ON group_avatars.group_id=groups.id
     LEFT JOIN group_archive ON group_archive.room_id=groups.id
     WHERE (group_archive.room_id IS NOT NULL)=? ORDER BY groups.id`).all(Number(archived));
+}
+function pendingApprovalCount(id) {
+  // Approvals live only in memory while a room is open. Do not open rooms or read SQLite here.
+  return rooms.get(id)?.approvals.size || 0;
+}
+function sidebarGroups() {
+  return groups().map(group => ({...group, pendingApprovals: pendingApprovalCount(group.id)}));
 }
 function openRoom(id) {
   if (!rooms.has(id)) {
@@ -45,12 +67,43 @@ function openRoom(id) {
   return rooms.get(id);
 }
 function snapshot(id) {
-  const available=groups();
+  const available=sidebarGroups();
   const roomId=available.some(group=>group.id===id) ? id : 0;
   const data=roomId ? openRoom(roomId).state() : {messages:[],members:[],active:[],approvals:[],tasks:[],retries:[],paused:false};
-  return {...data,language:appLanguage(),roomId,groups:available,archivedGroups:groups(true),managing:groupOperations.has(roomId)};
+  return {...data,language:appLanguage(),roomId,groups:available,archivedGroups:groups(true),managing:groupOperations.has(roomId),revision:currentRevision()};
+}
+function requestedRevision(req, url) {
+  const since = url.searchParams.get('sinceRevision');
+  if (since) return {value:since, mode:'query'};
+  const header = String(req.headers['if-none-match'] || '').trim().replace(/^W\//,'');
+  if (header) return {value:header.replaceAll('"',''), mode:'etag'};
+  return null;
+}
+function writeState(req, res, id) {
+  const requested = requestedRevision(req, new URL(req.url, origin));
+  if (requested && requested.value === currentRevision()) {
+    const etag = '"'+currentRevision()+'"';
+    if (requested.mode === 'etag') {
+      res.writeHead(304, {'ETag':etag, 'Cache-Control':'no-store'});
+      res.end();
+      return;
+    }
+    res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','ETag':etag});
+    res.end(JSON.stringify({unchanged:true, revision:currentRevision()}));
+    return;
+  }
+  const body = JSON.stringify(snapshot(id));
+  res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','ETag':'"'+currentRevision()+'"'});
+  res.end(body);
+}
+function releaseRoom(id) {
+  const room = rooms.get(id);
+  if (!room) return;
+  rooms.delete(id);
+  room.close();
 }
 function broadcast() {
+  bumpRevision();
   if (notice) return;
   notice = setTimeout(() => {
     notice = null;
@@ -68,7 +121,7 @@ const files={
   '/i18n.js':['i18n.js','text/javascript'],
   '/translations.js':['translations.js','text/javascript'],
   '/mentions.js':['mentions.js','text/javascript'],
-  '/markdown.js':['markdown.js','text/javascript'],'/vendor/markdown-it.mjs':['vendor/markdown-it.mjs','text/javascript'],'/':['index.html','text/html'],'/ui.js':['ui.js','text/javascript'],'/organization.js':['organization.js','text/javascript'],'/style.css':['style.css','text/css']};
+  '/markdown.js':['markdown.js','text/javascript'],'/vendor/markdown-it.mjs':['vendor/markdown-it.mjs','text/javascript'],'/':['index.html','text/html'],'/ui.js':['ui.js','text/javascript'],'/organization.js':['organization.js','text/javascript'],'/composer-drafts.js':['composer-drafts.js','text/javascript'],'/history-tools.js':['history-tools.js','text/javascript'],'/style.css':['style.css','text/css']};
 const placementsInFlight = new Set();
 function assertRoomIdle(room) {
   room.assertIdle();
@@ -182,7 +235,15 @@ const server=http.createServer(async(req,res)=>{
       return json(401,{error:'请从 Codex 的 Rallumi 插件打开群聊'});
     }
     const url=new URL(req.url,origin);
-    if (req.method==='GET' && url.pathname==='/api/health') return json(200,{app:'rallumi-preview'});
+    if (req.method==='GET' && url.pathname==='/api/health') {
+      if (!db) return json(503,{error:'Rallumi 数据库尚未就绪'});
+      return json(200,{...identity,pid:process.pid});
+    }
+    if (req.method==='POST' && url.pathname==='/api/shutdown') {
+      json(200,{ok:true});
+      setImmediate(stopService);
+      return;
+    }
     const file=Object.hasOwn(files,url.pathname) && files[url.pathname];
     if(req.method==='GET' && file){
       res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
@@ -192,7 +253,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const id = Number(url.searchParams.get('room') || 1);
 
-    if(req.method==='GET' && url.pathname==='/api/state') return json(200,snapshot(id));
+    if(req.method==='GET' && url.pathname==='/api/state') return writeState(req, res, id);
     if(req.method==='GET' && url.pathname==='/api/events'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});
       clients.set(res,id); res.write('data: '+JSON.stringify(snapshot(id))+'\n\n');
@@ -239,7 +300,13 @@ const server=http.createServer(async(req,res)=>{
       return json(201,await storeAttachment(db,dir,id,url.searchParams.get('name'),body));
     }
     if (req.method!=='POST' || !req.headers['content-type']?.startsWith('application/json')) return json(404,{error:'未找到'});
-    const b = JSON.parse((await requestBody(req,64000)).toString());
+    let b;
+    try {
+      b = JSON.parse((await requestBody(req,64000)).toString());
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new HttpError(400, '请求格式无效');
+      throw error;
+    }
     if (appPreferences) {
       if (!['en','zh-CN'].includes(b.language)) return json(400,{error:'Unsupported language'});
       db.prepare("INSERT OR REPLACE INTO app_settings(key,value) VALUES('language',?)").run(b.language);
@@ -281,6 +348,7 @@ const server=http.createServer(async(req,res)=>{
       case '/api/group/archive': {
         assertRoomIdle(room);
         db.prepare('INSERT OR IGNORE INTO group_archive(room_id) VALUES(?)').run(id);
+        releaseRoom(id);
         broadcast();
         break;
       }
@@ -388,7 +456,11 @@ const server=http.createServer(async(req,res)=>{
       default:return json(404,{error:'未找到'});
     }
     json(200,{ok:true});
-  }catch(e){json(400,{error:e.message});}
+  }catch(e){
+    const classified=classifyHttpError(e);
+    if (classified.unexpected) logServerError(e,{method:req.method,path:req.url});
+    json(classified.status,{error:classified.message});
+  }
   finally {
     if (mutationRoom!==undefined) {
       const remaining=roomMutations.get(mutationRoom)-1;
@@ -398,24 +470,37 @@ const server=http.createServer(async(req,res)=>{
   }
 });
 server.on('error',e=>{console.error(e.message);process.exit(1);});
-server.listen(port,'127.0.0.1',()=>{
-  db = new DatabaseSync(dbPath);
+try {
+  db = openDatabase(dbPath);
   db.exec('CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
   db.exec('CREATE TABLE IF NOT EXISTS group_archive(room_id INTEGER PRIMARY KEY)');
   db.exec('CREATE TABLE IF NOT EXISTS group_avatars(group_id INTEGER PRIMARY KEY, attachment_id TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS independent_conversations(id TEXT PRIMARY KEY)');
-  db.exec('CREATE TABLE IF NOT EXISTS attachment(id TEXT PRIMARY KEY, room INTEGER NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, type TEXT, size INTEGER NOT NULL)');
+  db.exec('CREATE TABLE IF NOT EXISTS attachment(id TEXT PRIMARY KEY, room INTEGER NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, type TEXT, size INTEGER NOT NULL, created INTEGER)');
+  try { db.exec('ALTER TABLE attachment ADD COLUMN created INTEGER'); } catch {}
   db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   db.prepare('INSERT OR IGNORE INTO groups VALUES(1,?)').run('Rallumi Starter Group');
   db.exec('CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
   for (const record of db.prepare("SELECT id FROM room WHERE EXISTS (SELECT 1 FROM json_each(data,'$.nativeQueue')) OR EXISTS (SELECT 1 FROM json_each(data,'$.handoffBatches'))").all()) openRoom(record.id);
+  const sweepAttachments = () => cleanupOrphanedAttachments(db, dir).catch(error => console.warn('附件清理失败：'+error.message));
+  void sweepAttachments();
+  attachmentCleanup = setInterval(sweepAttachments, 60 * 60 * 1000);
+  attachmentCleanup.unref?.();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+server.listen(port,'127.0.0.1',()=>{
   console.log('Agent 群聊 '+origin);
 });
 function stopService() {
+  clearInterval(attachmentCleanup);
   for (const room of rooms.values()) {
     for (const run of room.active.values()) run.rpc.child?.kill();
-    room.rpc.child?.kill();
+    room.close();
   }
+  rooms.clear();
+  try { db?.close(); } catch {}
   rpc.child?.kill();
   process.exit(0);
 }
