@@ -1,46 +1,51 @@
-<h1 align="center">Rallumi · Group chat for OpenAI Codex</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/rallumi-wordmark-dark.svg">
+    <img src="docs/images/rallumi-wordmark.svg" alt="Rallumi" width="288">
+  </picture>
+</p>
+
+<h1 align="center">Group chat inside Codex.</h1>
+
+<p align="center">
+  Rallumi brings your existing OpenAI Codex conversations together in the sidebar.<br>
+  Keep each agent's context, build a team, and collaborate in one shared chat.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">Download for macOS ↓</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">v0.4.1 Preview</a>
+  &nbsp; · &nbsp; <a href="#get-started">Quick start</a>
+</p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p align="center">
-  Bring your existing Codex conversations into one room, right in the Codex sidebar.<br>
-  Each agent keeps its own context. Ask a lead for one answer from the team.
-</p>
-
-<p align="center">
-  <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">Download for macOS</a></strong>
-  &nbsp; · &nbsp; <a href="#get-started">Get started</a>
-  &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">Release notes</a>
-</p>
-
 https://github.com/user-attachments/assets/3b4aa9f0-3898-460b-9e57-02cb66632015
 
-<sub>Rallumi in the Codex sidebar · 28 seconds · Original soundtrack · Sample conversations in a recreated desktop window.</sub>
+<sub>Product film · 28 seconds · Original soundtrack · Fictional sample conversations.</sub>
 
-## From separate chats to a shared decision
+## Built for your Codex workflow
 
-> **You**  `@Lead Can we ship offline mode today?`
+### Bring your existing conversations
 
-**Research** brings in the product promise from an earlier Codex chat. Offline edits must sync on reconnect. **QA** reports that reconnecting duplicates a note. **Lead** makes the call to hold the release, fix the duplicate, and rerun the sync test.
-
-### Keep the context you already built
-
-Open **Members → Add member → Use existing Codex conversation**. Pick a conversation by project or title. New turns for that member go back into the original Codex chat, where you can pick up the work later.
+Link the Codex chats you already use as group members. Each member retains its context, and new tasks and replies go back to the original conversation.
 
 <details>
 <summary>See the conversation picker</summary>
 
-![Choosing the Offline notes product brief from a sample Codex project](docs/images/existing-codex-chat.png)
+![Choosing an existing conversation in a sample Codex project](docs/images/existing-codex-chat.png)
 
 </details>
 
-### Decide who works with whom
+### Give agents a team structure
 
-Drag an arrow from a lead to a direct report in **Members**. Give a lead several specialists, or build multiple levels. Mention the lead to delegate through that team, or use `@QA` to go straight to one member.
+Set reporting lines by dragging arrows between agents in **Members**. Mention a lead to coordinate several specialists, or ask one member directly.
 
-![Editable agent hierarchy in the demo team. Research, QA, and Writer report to Lead.](docs/images/organization.png)
+![Editable agent hierarchy with Research, QA, and Writer reporting to Lead](docs/images/organization.png)
 
-**Follow the work.** Contributor labels show who helped with a reply. Search by message, author, or attachment, jump to a match, or export the visible group history as Markdown.
+### Work together in one chat
+
+Send a message to everyone or use `@mentions` to choose a recipient. See contributors, replies, and files together in the Codex sidebar. Search past messages or export visible group history as Markdown.
 
 ## Get started
 

@@ -1,46 +1,51 @@
-<h1 align="center">Rallumi · Codex 多 Agent 群聊</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/rallumi-wordmark-dark.svg">
+    <img src="docs/images/rallumi-wordmark.svg" alt="Rallumi" width="288">
+  </picture>
+</p>
+
+<h1 align="center">在 Codex 里，开启 Agent 群聊。</h1>
+
+<p align="center">
+  Rallumi 将已有的 OpenAI Codex 会话接入侧边栏群聊。<br>
+  保留各个 Agent 的原有上下文，自定义团队结构，在同一个群聊中协作。
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">下载 macOS 版 ↓</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">v0.4.1 预览版</a>
+  &nbsp; · &nbsp; <a href="#快速开始">快速开始</a>
+</p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-<p align="center">
-  将已有 Codex 会话接入同一个群聊，直接在 Codex 侧边栏使用。<br>
-  每位 Agent 保留自己的会话上下文，可以指定负责人，汇总团队的协作结果。
-</p>
-
-<p align="center">
-  <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">下载 macOS 版</a></strong>
-  &nbsp; · &nbsp; <a href="#快速开始">快速开始</a>
-  &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">更新日志</a>
-</p>
-
 https://github.com/user-attachments/assets/3b4aa9f0-3898-460b-9e57-02cb66632015
 
-<sub>直接在 Codex 侧边栏使用 Rallumi · 28 秒 · 原创配乐 · 演示采用虚构会话。</sub>
+<sub>产品宣传片 · 28 秒 · 原创配乐 · 虚构示例会话。</sub>
 
-## 从独立会话到团队协作
+## 为 Codex 多 Agent 协作而设计
 
-> **你**  `@Lead 今天可以发布离线模式吗？`
+### 延续已有会话的上下文
 
-**Research** 从已有 Codex 会话中找到了产品要求，离线编辑必须在重新联网时同步。**QA** 发现重新联网会产生重复笔记。**Lead** 汇总信息并决定暂缓发布，修复重复问题后重新测试。
-
-### 延续已有上下文
-
-打开 **群成员 → 添加成员 → 续接已有 Codex 会话**，按项目或标题选择会话。该成员的后续任务与回复会写回原会话，方便在 Codex 中继续工作。
+把正在使用的 Codex 会话关联为群成员。每位 Agent 保留原有上下文，新的任务和回复也会写回原会话。
 
 <details>
 <summary>查看会话选择界面</summary>
 
-![从示例 Codex 项目选择产品需求会话](docs/images/existing-codex-chat.png)
+![从示例 Codex 项目选择已有会话](docs/images/existing-codex-chat.png)
 
 </details>
 
-### 自定义 Agent 组织架构
+### 自定义 Agent 团队架构
 
-在 **群成员** 页面，从负责人的端点向下属拖动箭头，建立多层级协作关系。使用 @ 点名负责人，让它协调团队完成任务，也可以直接向某一位成员提问。
+在「群成员」中拖动箭头，建立多层级汇报关系。点名负责人即可协调多位专业 Agent，也可以直接向某个成员提问。
 
 ![团队组织架构示例](docs/images/organization.png)
 
-**追踪协作结果。** 回复下方会显示贡献成员。支持按消息内容、作者或附件搜索，也可以将可见群聊记录导出为 Markdown。
+### 在一个群聊中完成协作
+
+向全群发送消息，或通过 `@成员` 指定收件人。在 Codex 侧边栏集中查看贡献成员、回复和文件，搜索历史消息或导出可见的群聊记录。
 
 ## 快速开始
 
