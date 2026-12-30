@@ -13,7 +13,7 @@
   &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">更新日志</a>
 </p>
 
-[![观看 Rallumi 产品演示](docs/images/demo-poster.jpg)](https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-for-Codex.mp4)
+https://github.com/user-attachments/assets/3b4aa9f0-3898-460b-9e57-02cb66632015
 
 <sub>直接在 Codex 侧边栏使用 Rallumi · 28 秒 · 原创配乐 · 演示采用虚构会话。</sub>
 

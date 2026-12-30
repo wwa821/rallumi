@@ -4,7 +4,7 @@ Group chat inside Codex. Bring your existing conversations together, organize ag
 
 [Download for macOS](https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip)
 
-[Watch the 28-second product video](https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-for-Codex.mp4)
+https://github.com/user-attachments/assets/3b4aa9f0-3898-460b-9e57-02cb66632015
 
 ## What's new
 

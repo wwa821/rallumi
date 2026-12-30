@@ -13,7 +13,7 @@
   &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">Release notes</a>
 </p>
 
-[![Watch the Rallumi product demo](docs/images/demo-poster.jpg)](https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-for-Codex.mp4)
+https://github.com/user-attachments/assets/3b4aa9f0-3898-460b-9e57-02cb66632015
 
 <sub>Rallumi in the Codex sidebar · 28 seconds · Original soundtrack · Sample conversations in a recreated desktop window.</sub>
 
