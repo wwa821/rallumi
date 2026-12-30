@@ -6,6 +6,7 @@ import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { freePort, repoRoot } from './helpers.mjs';
+import { installEnv, testBase } from './fixtures/install-home.mjs';
 
 async function exists(file) {
   try {
@@ -19,8 +20,8 @@ async function exists(file) {
 async function runSetup(home) {
   const port = await freePort();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(repoRoot, 'setup.mjs'), '/usr/bin/true'], {
-      env: { ...process.env, ROOM_PORT: String(port), HOME: home, CODEX_HOME: path.join(home, '.codex') },
+    const child = spawn(process.execPath, [path.join(repoRoot, 'setup.mjs'), process.execPath], {
+      env: { ...process.env, ROOM_PORT: String(port), ...installEnv(home) },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';
@@ -31,8 +32,8 @@ async function runSetup(home) {
 }
 
 test('setup.mjs upgrade removes stale installed files and preserves user data', async () => {
-  const home = await mkdtemp(path.join(tmpdir(), 'rallumi-home-'));
-  const base = path.join(home, 'Library', 'Application Support', 'Rallumi Preview');
+  const home = await mkdtemp(path.join(tmpdir(), 'rallumi 升级 '));
+  const base = testBase(home);
   const install = path.join(base, 'install');
   await mkdir(path.join(install, 'service'), { recursive: true });
   await mkdir(path.join(install, 'plugins', 'rallumi'), { recursive: true });

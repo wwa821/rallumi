@@ -19,7 +19,8 @@ export async function storeAttachment(db, dir, room, filename, body) {
   const ext = type ? '.'+type.split('/')[1].replace('jpeg','jpg') : path.extname(name).replace(/[^.\w-]/g,'').slice(0,16);
   const folder = path.resolve(dir,'attachments');
   await mkdir(folder,{recursive:true,mode:0o700});
-  const storedPath = path.join(folder,id+ext);
+  // A non-ASCII extension can sanitize to a lone dot, which Windows drops.
+  const storedPath = path.join(folder,id+(process.platform === 'win32' && ext === '.' ? '' : ext));
   await writeFile(storedPath,body,{flag:'wx',mode:0o600});
   try {
     db.prepare('INSERT INTO attachment(id,room,name,path,type,size,created) VALUES(?,?,?,?,?,?,?)')
@@ -33,12 +34,17 @@ export async function storeAttachment(db, dir, room, filename, body) {
 
 export const attachmentGraceMs = 24 * 60 * 60 * 1000;
 
+function referenceKey(filename) {
+  const absolute = path.resolve(filename);
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
+}
+
 function collectAttachmentRefs(db) {
   const ids = new Set();
   const paths = new Set();
   const remember = value => {
     if (!value) return;
-    if (typeof value === 'string' && value.includes(path.sep)) paths.add(path.resolve(value));
+    if (typeof value === 'string' && (value.includes(path.sep) || value.includes('/'))) paths.add(referenceKey(value));
     else ids.add(String(value));
   };
   function rememberFiles(files) {
@@ -86,7 +92,7 @@ export async function cleanupOrphanedAttachments(db, dir, {graceMs = attachmentG
     const forget = db.prepare('DELETE FROM attachment WHERE id=?');
     for (const row of rows) {
       const stored = path.resolve(row.path);
-      if (ids.has(row.id) || paths.has(stored)) continue;
+      if (ids.has(row.id) || paths.has(referenceKey(stored))) continue;
       if (path.dirname(stored) !== folder || storedFilename.exec(path.basename(stored))?.[1] !== row.id) continue;
       forget.run(row.id);
       removed.push(row);

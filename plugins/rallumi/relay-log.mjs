@@ -1,4 +1,5 @@
 import { logPluginEvent } from './plugin-log.mjs';
+import { logPath, redactSecrets } from '../../service/service-log.mjs';
 
 export function describeRelayFailure(error, context = {}) {
   const name = error?.name || 'Error';
@@ -14,12 +15,12 @@ export function describeRelayFailure(error, context = {}) {
   }
   return {
     reason,
-    route: context.route,
+    route: logPath(context.route),
     method: context.method,
     status: error?.status,
     name,
     code,
-    message
+    message: redactSecrets(message)
   };
 }
 

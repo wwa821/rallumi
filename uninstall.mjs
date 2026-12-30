@@ -2,8 +2,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmdirSy
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { looksLikeRallumiService, portIsOpen, stopRallumiService } from './service/lifecycle.mjs';
-import { spawnSync } from 'node:child_process';
+import { portIsOpen, stopRallumiService, rallumiListenerPids } from './service/lifecycle.mjs';
+import { checkInstallPaths, installedPort, supportDir } from './service/install-paths.mjs';
 
 const DELETE_CONFIRMATION = 'DELETE ALL RALLUMI DATA';
 const PROGRAM_ENTRIES = ['install', 'runtime', 'logs'];
@@ -72,12 +72,9 @@ function resolvedHome() {
   return realpathSync(home);
 }
 
-function expectedBase(home) {
-  return path.join(home, 'Library', 'Application Support', 'Rallumi Preview');
-}
-
-function assertSafeBase(home) {
-  const base = expectedBase(home);
+function assertSafeBase(support) {
+  const base = path.join(support, 'Rallumi Preview');
+  if (process.platform === 'win32') checkInstallPaths(base);
   if (!existsSync(base)) {
     fail(
       'The Rallumi folder is missing, so nothing was removed: ' + base,
@@ -92,7 +89,6 @@ function assertSafeBase(home) {
     );
   }
   const realBase = realpathSync(base);
-  const support = path.join(home, 'Library', 'Application Support');
   if (!existsSync(support)) {
     fail(
       'The Rallumi folder is unexpected, so nothing was removed: ' + base,
@@ -145,29 +141,6 @@ function removeKnownEntry(base, name) {
   return true;
 }
 
-function listenerPids(port) {
-  for (const binary of ['lsof', '/usr/sbin/lsof', '/usr/bin/lsof']) {
-    const result = spawnSync(binary, ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], {
-      encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL'
-    });
-    if (result.error?.code === 'ENOENT') continue;
-    if (result.status !== 0 || !result.stdout) return [];
-    return [...new Set(result.stdout.split(/\s+/).map(value => Number(value)).filter(pid => Number.isInteger(pid) && pid > 0))];
-  }
-  return [];
-}
-
-function processCommand(pid) {
-  const result = spawnSync('ps', ['-p', String(pid), '-ww', '-o', 'command='], {
-    encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL'
-  });
-  return result.status === 0 ? result.stdout.trim() : '';
-}
-
-function rallumiStillListening(port, hints) {
-  return listenerPids(port).some(pid => looksLikeRallumiService(processCommand(pid), hints));
-}
-
 async function stopService(base, port) {
   const tokenFile = path.join(base, 'connection');
   const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '';
@@ -179,7 +152,7 @@ async function stopService(base, port) {
     hints,
     requireStopped: false
   });
-  if (rallumiStillListening(port, hints)) {
+  if (process.platform !== 'win32' && rallumiListenerPids(port, hints).length) {
     fail(
       'The Rallumi service is still running, so install files were not removed.',
       'Rallumi 服务仍在运行，未删除安装文件。'
@@ -209,8 +182,13 @@ async function main() {
     );
   }
 
-  const home = resolvedHome();
-  const base = assertSafeBase(home);
+  const windows = process.platform === 'win32';
+  const base = assertSafeBase(windows ? supportDir() : supportDir({home: resolvedHome()}));
+  const previousPort = windows ? installedPort(base) : undefined;
+  if (previousPort && previousPort !== options.port) {
+    if (!process.env.ROOM_PORT && !process.argv.includes('--port')) options.port = previousPort;
+    else await stopService(base, previousPort);
+  }
   const stop = await stopService(base, options.port);
   if (options.stopOnly) {
     if (options.json) process.stdout.write(JSON.stringify({ base, stop, stopOnly: true }) + '\n');

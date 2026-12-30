@@ -5,13 +5,17 @@ const parser = new MarkdownIt({html:false,linkify:true,breaks:true});
 const escape = parser.utils.escapeHtml;
 const validate = parser.validateLink.bind(parser);
 const localFile = /^file:\/\/(?:localhost)?\/[^/]/i;
+const localPath = /^(?:\/(?![\\/])|(?:\.{1,2}|[a-z]:)[\\/](?![\\/]))/i;
 parser.validateLink = url => localFile.test(url) || validate(url);
 const rules = parser.renderer.rules;
 
 function copyPath(href) {
-  if (!localFile.test(href) && !/^(?:\/(?!\/)|\.{1,2}\/)/.test(href)) return null;
-  const encoded = href.replace(/^file:\/\/(?:localhost)?/i,'').replace(/#L\d+(?:-L\d+)?$/i,'');
-  try { return decodeURIComponent(encoded); } catch { return encoded; }
+  // MarkdownIt encodes backslashes in Windows links as %5C.
+  let path = href.replace(/#L\d+(?:-L\d+)?$/i,'');
+  if (localFile.test(path)) path = path.replace(/^file:\/\/(?:localhost)?/i,'');
+  try { path = decodeURIComponent(path); } catch {}
+  path = path.replace(/^\/(?=[a-z]:[\\/])/i,'');
+  return localPath.test(path) && !/[\u0000-\u001f]/.test(path) ? path : null;
 }
 function linkAttributes(href) {
   const path = copyPath(href);
@@ -36,7 +40,7 @@ function fileCard({path,href,purpose,label}) {
     return '<a class="markdown-file-card"'+linkAttributes(href)+'>'+contents+
       '<span class="markdown-file-action" aria-hidden="true">'+escape(t('打开文件'))+' ↗</span></a>';
   }
-  if (/\.(pdf|tex)$/i.test(path) && /^(?:\/(?!\/)|\.{1,2}\/)/.test(path)) {
+  if (/\.(pdf|tex)$/i.test(path) && localPath.test(path)) {
     const escapedPath=escape(path);
     return '<span class="markdown-file-row"><button class="markdown-file-card" type="button" data-open-file="'+escapedPath+'"'+
       ' aria-label="'+escape(t('打开文件 · {0}',name))+'" title="'+escapedPath+'">'+contents+
@@ -68,7 +72,7 @@ parser.inline.ruler.before('text','codex_file_citation',(state,silent)=>{
   }
   const value=attributes.path;
   if (!value || /[\u0000-\u001f]/.test(value)) return false;
-  const path=localFile.test(value) ? copyPath(value) : /^(?:\/(?!\/)|\.{1,2}[\\/]|[a-z]:[\\/])/i.test(value) ? value : null;
+  const path=localFile.test(value) ? copyPath(value) : localPath.test(value) ? value : null;
   if (!path) return false;
   if (!silent) state.push('codex_file_card','',0).meta={path,purpose:attributes.purpose};
   state.pos=end+1;

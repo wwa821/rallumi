@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, writeFile, symlink, lstat, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { installEnv, testBase } from './fixtures/install-home.mjs';
 import path from 'node:path';
 import {
   authorizedFetch, freePort, repoRoot, spawnService, stopChild, waitFor
@@ -12,6 +13,7 @@ import {
 
 const uninstaller = path.join(repoRoot, 'Uninstall Rallumi.command');
 const installerSetup = path.join(repoRoot, 'setup.mjs');
+const windows = process.platform === 'win32';
 
 async function exists(file) {
   try {
@@ -23,8 +25,8 @@ async function exists(file) {
 }
 
 async function makeHome() {
-  const home = await mkdtemp(path.join(tmpdir(), 'rallumi-uninstall-home-'));
-  const base = path.join(home, 'Library', 'Application Support', 'Rallumi Preview');
+  const home = await mkdtemp(path.join(tmpdir(), 'rallumi 卸载 '));
+  const base = testBase(home);
   const codexHome = path.join(home, '.codex');
   await mkdir(path.join(base, 'install', 'service'), { recursive: true });
   await mkdir(path.join(base, 'install', 'plugins', 'rallumi'), { recursive: true });
@@ -47,6 +49,12 @@ async function writeFakeCodex(home) {
   const bin = path.join(home, 'bin');
   const log = path.join(home, 'codex-commands.log');
   await mkdir(bin, { recursive: true });
+  if (windows) {
+    const cli = path.join(bin, 'codex.mjs');
+    await writeFile(cli, `import { appendFileSync } from 'node:fs';
+      appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');`);
+    return { bin, log, cli };
+  }
   const script = `#!/bin/zsh
 print -r -- "$*" >> ${JSON.stringify(log)}
 if [[ "$1" == plugin && "$2" == --help ]]; then exit 0; fi
@@ -66,13 +74,14 @@ exit 0
 
 function runUninstall(home, args, extraEnv = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('zsh', [uninstaller, ...args], {
+    const entry = windows ? [path.join(repoRoot, 'scripts/windows.mjs'), 'uninstall'] : [uninstaller];
+    const child = spawn(windows ? process.execPath : 'zsh', [...entry, ...args], {
       env: {
         ...process.env,
-        HOME: home,
+        ...installEnv(home),
         CODEX_HOME: extraEnv.CODEX_HOME || path.join(home, '.codex'),
         RALLUMI_CODEX_CLI: '',
-        PATH: extraEnv.PATH || `/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`,
+        PATH: [path.dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin', '/opt/homebrew/bin'].join(path.delimiter),
         ROOM_PORT: extraEnv.ROOM_PORT || process.env.ROOM_PORT || '4321',
         ...extraEnv
       },
@@ -89,8 +98,8 @@ function runUninstall(home, args, extraEnv = {}) {
 async function runSetup(home) {
   const port = await freePort();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [installerSetup, '/usr/bin/true'], {
-      env: { ...process.env, ROOM_PORT: String(port), HOME: home, CODEX_HOME: path.join(home, '.codex') },
+    const child = spawn(process.execPath, [installerSetup, process.execPath], {
+      env: { ...process.env, ROOM_PORT: String(port), ...installEnv(home) },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';
@@ -177,7 +186,7 @@ test('uninstall leaves an unrelated listener running and still removes program f
 test('uninstall stops a running Rallumi service and a later reinstall reuses kept data', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'rallumi-reinstall-home-'));
   await runSetup(home);
-  const base = path.join(home, 'Library', 'Application Support', 'Rallumi Preview');
+  const base = testBase(home);
   await writeFile(path.join(base, 'data', 'keep-room.txt'), 'kept after uninstall');
   await writeFile(path.join(base, 'workspace', 'keep-work.txt'), 'workspace kept');
   const token = (await readFile(path.join(base, 'connection'), 'utf8')).trim();
@@ -219,19 +228,18 @@ test('uninstall refuses a missing or unexpected Rallumi folder', async () => {
   const home = await mkdtemp(path.join(tmpdir(), 'rallumi-symlink-home-'));
   const outside = await mkdtemp(path.join(tmpdir(), 'rallumi-outside-'));
   await writeFile(path.join(outside, 'secret.txt'), 'do not delete');
-  await mkdir(path.join(home, 'Library', 'Application Support'), { recursive: true });
-  await symlink(outside, path.join(home, 'Library', 'Application Support', 'Rallumi Preview'));
+  await mkdir(path.dirname(testBase(home)), { recursive: true });
+  await symlink(outside, testBase(home), windows ? 'junction' : 'dir');
   const linked = await runUninstall(home, ['--yes'], { ROOM_PORT: String(await freePort()) });
   assert.notEqual(linked.code, 0, linked.output);
   assert.equal(await readFile(path.join(outside, 'secret.txt'), 'utf8'), 'do not delete');
-  const stats = await lstat(path.join(home, 'Library', 'Application Support', 'Rallumi Preview'));
+  const stats = await lstat(testBase(home));
   assert.equal(stats.isSymbolicLink(), true);
 });
 
 test('uninstall without Codex still removes program files and explains manual plugin removal', async () => {
   const { home, base } = await makeHome();
   const result = await runUninstall(home, ['--yes'], {
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin',
     ROOM_PORT: String(await freePort())
   });
   assert.equal(result.code, 0, result.output);

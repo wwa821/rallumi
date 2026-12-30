@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { APP_ID, identityMatches } from './identity.mjs';
+import { windowsServicePid } from './windows-listener.mjs';
 
 const defaultTimeoutMs = 700;
 
@@ -12,7 +13,7 @@ export async function readHealth({ origin, token, timeoutMs = defaultTimeoutMs }
   try {
     const headers = { Connection: 'close' };
     if (token) headers.Authorization = 'Bearer ' + token;
-    const response = await fetch(origin + '/api/health', { headers, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetch(origin + '/api/health', { headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) return { ok: false, status: response.status };
     const body = await response.json();
     return { ok: true, status: response.status, health: body };
@@ -64,7 +65,7 @@ export function looksLikeRallumiService(command, hints = []) {
     || /\/Library\/Application Support\/Rallumi Preview\/install\/service\/server\.mjs(?:\s|$)/.test(command);
 }
 
-function rallumiListenerPids(port, hints) {
+export function rallumiListenerPids(port, hints) {
   return listenerPids(port).filter(pid => looksLikeRallumiService(processCommand(pid), hints));
 }
 
@@ -80,6 +81,7 @@ async function requestShutdown({ origin, token }) {
   try {
     const response = await fetch(origin + '/api/shutdown', {
       method: 'POST',
+      redirect: 'error',
       headers: {
         Authorization: 'Bearer ' + token,
         Origin: origin,
@@ -102,6 +104,14 @@ function signalPids(pids, signal) {
   }
 }
 
+// On Windows a live, unrecognized listener is not entitled to a health
+// request containing our bearer token. Skip this check for our own child.
+export async function checkServicePort(port, hints) {
+  if (process.platform === 'win32' && await portIsOpen(port) && !windowsServicePid(port, hints)) {
+    throw Error('Rallumi port is still in use: ' + port + ' / 端口仍被占用');
+  }
+}
+
 export async function stopRallumiService({
   port = Number(process.env.ROOM_PORT || 4321),
   token,
@@ -109,6 +119,16 @@ export async function stopRallumiService({
   requireStopped = false
 } = {}) {
   const origin = serviceOrigin(port);
+  const windows = process.platform === 'win32';
+  let owner;
+  if (windows) {
+    if (!(await portIsOpen(port))) return { stopped: true };
+    owner = windowsServicePid(port, hints);
+    if (!owner) {
+      if (requireStopped) throw Error('Rallumi port is still in use: ' + port + ' / 端口仍被占用');
+      return { stopped: false, occupied: true };
+    }
+  }
   const probe = token ? await readHealth({ origin, token }) : { ok: false };
   const authenticatedRallumi = probe.ok && probe.health?.app === APP_ID;
   if (authenticatedRallumi && token) {
@@ -119,6 +139,17 @@ export async function stopRallumiService({
     }
   } else if (!(await portIsOpen(port))) {
     return { stopped: true };
+  }
+
+  if (windows) {
+    // Windows emulates SIGTERM by forcibly terminating the process. Only
+    // fall back after rechecking the listener, executable and entry point.
+    if (!(await portIsOpen(port))) return { stopped: true };
+    if (windowsServicePid(port, hints) === owner) {
+      signalPids([owner], 'SIGKILL');
+      if (await waitUntil(async () => !(await portIsOpen(port)))) return { stopped: true };
+    }
+    throw Error('Cannot stop Rallumi on port ' + port + ' / 无法停止正在运行的 Rallumi 本机服务');
   }
 
   const pids = rallumiListenerPids(port, hints);
@@ -158,6 +189,7 @@ export async function ensureCurrentService({
   start,
   closing = () => false
 } = {}) {
+  await checkServicePort(port, hints);
   const current = await inspectRunningService({ origin, token, expected });
   if (current.state === 'current') return current;
   if (closing()) throw Error('Plugin is closing');

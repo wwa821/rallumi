@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -84,11 +85,20 @@ function killDirectChildren(pid) {
   }
 }
 
-process.on('exit', () => {
-  for (const child of trackedChildren) {
+function killTestTree(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null || !isSafePid(child.pid)) return;
+  if (process.platform === 'win32') {
+    const result = spawnSync(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+      ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 3000 });
+    if (result.status === 0) return;
+  } else {
     killDirectChildren(child.pid);
-    killPid(child.pid, 'SIGKILL');
   }
+  try { child.kill('SIGKILL'); } catch {}
+}
+
+process.on('exit', () => {
+  for (const child of trackedChildren) killTestTree(child);
 });
 
 function runWithHardTimeout(binary, args, timeoutMs = 3000) {
@@ -157,12 +167,15 @@ export async function requireListenerPid(port) {
   return pid;
 }
 
-export async function listOpenFiles(pid) {
-  if (!isSafePid(pid)) {
-    throw new Error('refusing to inspect unsafe pid: ' + pid);
+export async function sqliteHandles(child) {
+  if (process.platform === 'win32') {
+    const response = once(child, 'message', { signal: AbortSignal.timeout(3000) });
+    child.send('sqlite-handles');
+    return (await response)[0];
   }
-  const { stdout } = await execLsof(['-p', String(pid)]);
-  return stdout;
+  if (!isSafePid(child.pid)) throw new Error('refusing to inspect unsafe pid: ' + child.pid);
+  const { stdout } = await execLsof(['-p', String(child.pid)]);
+  return stdout.split('\n').filter(line => line.includes('room.sqlite')).length;
 }
 
 export async function portIsListening(port, host = '127.0.0.1') {
@@ -183,27 +196,30 @@ export function spawnService({ port, dataDir, tokenFile, workspace }) {
   const child = trackChild(spawn(process.execPath, [path.join(serviceRoot, 'server.mjs')], {
     env: {
       ...process.env,
+      HOME: dataDir,
+      USERPROFILE: dataDir,
+      LOCALAPPDATA: dataDir,
+      CODEX_HOME: path.join(dataDir, '.codex'),
+      RALLUMI_LOG_DIR: '',
       ROOM_PORT: String(port),
       ROOM_DATA: dataDir,
       ROOM_WORKSPACE: workspace || dataDir,
       RALLUMI_TOKEN_FILE: tokenFile,
-      ROOM_CODEX: process.env.ROOM_CODEX || 'codex'
+      ROOM_CODEX: path.join(dataDir, 'unavailable-codex')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   }));
   let stdout = '';
   let stderr = '';
-  child.stdout.on('data', chunk => { stdout += chunk; });
-  child.stderr.on('data', chunk => { stderr += chunk; });
+  child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
   child.output = () => ({ stdout, stderr });
   return child;
 }
 
 export async function stopChild(child) {
-  if (!child) return;
-  killDirectChildren(child.pid);
-  killPid(child.pid, 'SIGKILL');
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  killTestTree(child);
   await Promise.race([
     new Promise(resolve => child.once('exit', resolve)),
     delay(1000)
@@ -235,20 +251,25 @@ export async function startService(t, { codex } = {}) {
   const tokenFile = path.join(dir, 'connection');
   await writeFile(tokenFile, token + '\n', { mode: 0o600 });
   const port = await freePort();
-  const child = trackChild(spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
+  const windows = process.platform === 'win32';
+  const args = [path.join(repoRoot, 'service/server.mjs')];
+  if (windows) args.unshift('--import', new URL('./fixtures/sqlite-handles.mjs', import.meta.url).href);
+  const child = trackChild(spawn(process.execPath, args, {
     env: {
       ...process.env,
+      CODEX_HOME: path.join(dir, '.codex'),
+      RALLUMI_LOG_DIR: '',
       ROOM_WORKSPACE: workspace,
       ROOM_DATA: data,
       ROOM_PORT: String(port),
       RALLUMI_TOKEN_FILE: tokenFile,
-      ROOM_CODEX: codex || process.env.ROOM_CODEX || 'codex'
+      ROOM_CODEX: codex || path.join(dir, 'unavailable-codex')
     },
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: windows ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe']
   }));
   let output = '';
-  child.stdout.on('data', chunk => { output += chunk; });
-  child.stderr.on('data', chunk => { output += chunk; });
+  child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+  child.stderr.setEncoding('utf8').on('data', chunk => { output += chunk; });
   const origin = 'http://127.0.0.1:' + port;
   const headers = { Authorization: 'Bearer ' + token };
   const started = Date.now();

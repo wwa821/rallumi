@@ -6,7 +6,7 @@ import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cleanupOrphanedAttachments, storeAttachment } from '../service/attachments.mjs';
-import { listOpenFiles, startService } from './helpers.mjs';
+import { sqliteHandles, startService } from './helpers.mjs';
 
 async function exists(file) {
   try {
@@ -18,7 +18,7 @@ async function exists(file) {
 }
 
 async function attachmentFixture(t) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'rallumi-attach-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'rallumi 附件-'));
   const db = new DatabaseSync(path.join(dir, 'room.sqlite'));
   t.after(async () => {
     db.close();
@@ -78,6 +78,24 @@ test('cleanup expires only managed, unreferenced uploads with a known creation t
   assert.equal(await exists(recentOrphan), true);
 });
 
+test('cleanup recognizes task paths with forward slashes and Windows case variants', async t => {
+  const { db, dir } = await attachmentFixture(t);
+  const upload = await storeAttachment(db, dir, 1, 'C:\\临时 文件\\报告.文档', Buffer.from('keep'));
+  assert.equal(upload.name, '报告.文档');
+  const file = db.prepare('SELECT path FROM attachment WHERE id=?').get(upload.id).path;
+  const windows = process.platform === 'win32';
+  assert.equal(path.basename(file), upload.id + (windows ? '' : '.'));
+  const reference = windows ? file.replaceAll('\\', '/').toUpperCase() : file;
+  db.prepare('INSERT INTO room VALUES(?,?)').run(1, JSON.stringify({
+    members: [], messages: [], tasks: [{ files: [{ path: reference }] }]
+  }));
+  assert.deepEqual(await cleanupOrphanedAttachments(db, dir, { graceMs: 0 }), []);
+  assert.equal(await exists(file), true);
+  db.exec('DELETE FROM room');
+  assert.deepEqual(await cleanupOrphanedAttachments(db, dir, { graceMs: 0 }), [upload.id]);
+  assert.equal(await exists(file), false);
+});
+
 test('a failed reference scan never removes old attachments', async t => {
   const { db, dir } = await attachmentFixture(t);
   const upload = await storeAttachment(db, dir, 1, 'keep.txt', Buffer.from('keep'));
@@ -99,7 +117,7 @@ test('cleanup does not follow a redirected attachments directory', async t => {
   const { db, dir } = await attachmentFixture(t);
   const destination = path.join(dir, 'other');
   await mkdir(destination);
-  await symlink(destination, path.join(dir, 'attachments'));
+  await symlink(destination, path.join(dir, 'attachments'), process.platform === 'win32' ? 'junction' : 'dir');
   const upload = await storeAttachment(db, dir, 1, 'keep.txt', Buffer.from('keep'));
   assert.deepEqual(await cleanupOrphanedAttachments(db, dir, { graceMs: 0 }), []);
   assert.equal(await exists(path.join(destination, upload.id + '.txt')), true);
@@ -123,16 +141,14 @@ test('archiving a room releases its in-memory SQLite handle', async t => {
   const opened = await service.request('/api/state?room=' + roomId);
   assert.equal(opened.json.roomId, roomId);
 
-  const before = await listOpenFiles(service.child.pid);
-  const beforeCount = before.split('\n').filter(line => line.includes('room.sqlite')).length;
+  const beforeCount = await sqliteHandles(service.child);
   assert.ok(beforeCount >= 2, 'expected service and room SQLite handles, got ' + beforeCount);
 
   const archived = await service.request('/api/group/archive?room=' + roomId, { method: 'POST', body: {} });
   assert.equal(archived.response.status, 200);
 
   await new Promise(resolve => setTimeout(resolve, 100));
-  const after = await listOpenFiles(service.child.pid);
-  const afterCount = after.split('\n').filter(line => line.includes('room.sqlite')).length;
+  const afterCount = await sqliteHandles(service.child);
   assert.ok(afterCount < beforeCount, 'archived room SQLite handle should be released: before=' + beforeCount + ' after=' + afterCount);
 
   const restored = await service.request('/api/group/restore?room=' + roomId, { method: 'POST', body: {} });

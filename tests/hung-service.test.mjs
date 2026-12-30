@@ -6,8 +6,9 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  freePort, isSafePid, portIsListening, repoRoot, stopChild, trackChild, waitFor
+  freePort, isSafePid, portIsListening, stopChild, trackChild, waitFor
 } from './helpers.mjs';
+import { previousService } from './previous-service.mjs';
 
 function rpc(child, method, params, id) {
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
@@ -64,21 +65,13 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     ROOM_PORT: String(port),
     RALLUMI_TOKEN_FILE: tokenFile,
     RALLUMI_LOG_DIR: path.join(dir, 'logs'),
-    ROOM_CODEX: 'codex'
+    CODEX_HOME: path.join(dir, '.codex'),
+    ROOM_CODEX: path.join(dir, 'unavailable-codex')
   };
-  const hung = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
-    import http from 'node:http';
-    const server = http.createServer(() => {});
-    server.listen(${port}, '127.0.0.1');
-  `, path.join(repoRoot, 'service/server.mjs')], {
-    env, stdio: ['ignore', 'ignore', 'ignore']
-  }));
-  t.after(() => stopChild(hung));
-  const listening = await waitFor(() => portIsListening(port), { timeoutMs: 8000 });
-  assert.equal(listening, true, 'hung-service fixture did not start listening');
+  const { child: hung, plugin: entry } = await previousService(t, dir, 'hung', env);
   assert.equal(isSafePid(hung.pid), true, 'hung listener pid must be a positive integer');
 
-  const plugin = trackChild(spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
+  const plugin = trackChild(spawn(process.execPath, [entry], {
     env, stdio: ['pipe', 'pipe', 'pipe']
   }));
   plugin.stderr.on('data', () => {});
@@ -98,16 +91,13 @@ test('plugin restarts a hung local service after repeated health failures', asyn
     return waitForId(plugin, id, 45000);
   }
 
-  let recovered = false;
-  for (let id = 2; id <= 8; id++) {
+  // Polling during a single relay must never exhaust the three-failure limit.
+  for (const id of [2, 3]) {
     const reply = await chatRequest(id);
-    const status = reply.result?._meta?.status;
-    if (status !== 200) continue;
-    const originalDead = await waitFor(() => childStopped(hung), { timeoutMs: 2000 });
-    if (originalDead) {
-      recovered = true;
-      break;
-    }
+    assert.equal(reply.result?._meta?.status, 503);
+    assert.equal(childStopped(hung), false);
   }
-  assert.equal(recovered, true, 'hung service should be terminated and replaced');
+  const recovered = await chatRequest(4);
+  assert.equal(recovered.result?._meta?.status, 200);
+  assert.equal(await waitFor(() => childStopped(hung), { timeoutMs: 2000 }), true);
 });

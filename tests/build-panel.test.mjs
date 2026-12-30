@@ -12,7 +12,8 @@ const publicDir = path.join(root, 'service/public');
 
 test('build-panel resolves local esbuild when the path argument is omitted', () => {
   const resolved = resolveEsbuild();
-  assert.match(resolved, /esbuild$/);
+  assert.ok(path.isAbsolute(resolved));
+  assert.equal(path.basename(resolved), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild');
   const parsed = parseBuildArgs([]);
   assert.equal(parsed.publicDir, publicDir);
   assert.equal(parsed.esbuild, undefined);
@@ -46,12 +47,15 @@ test('check:panel rebuilds to the committed chat.html', () => {
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 
-test('legacy CLI still accepts an explicit esbuild path', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'rallumi-panel-'));
+test('legacy CLI accepts an explicit esbuild executable and a Unicode source path', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'rallumi 面板 '));
   try {
-    const fake = path.join(dir, 'esbuild');
-    await writeFile(fake, '#!/bin/sh\necho "console.log(1)"\n', { mode: 0o755 });
-    const html = bundlePanel({ publicDir, esbuild: fake });
+    for (const name of ['index.html', 'style.css']) {
+      await writeFile(path.join(dir, name), await readFile(path.join(publicDir, name)));
+    }
+    await writeFile(path.join(dir, 'ui.js'), 'console.log(1)');
+    const html = bundlePanel({ publicDir: dir, esbuild: resolveEsbuild() });
+    assert.throws(() => bundlePanel({ publicDir: dir, esbuild: path.join(dir, 'missing') }), { code: 'ENOENT' });
     assert.match(html, /console\.log\(1\)/);
     assert.match(html, /rallumi_chat_request/);
   } finally {

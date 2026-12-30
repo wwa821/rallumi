@@ -89,12 +89,14 @@ test('live service returns 4xx for client errors and 500 for corrupt room data',
       ROOM_DATA: dir,
       ROOM_WORKSPACE: dir,
       RALLUMI_TOKEN_FILE: tokenFile,
-      ROOM_CODEX: '/usr/bin/false'
+      CODEX_HOME: path.join(dir, '.codex'),
+      RALLUMI_LOG_DIR: '',
+      ROOM_CODEX: path.join(dir, 'unavailable-codex')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   }));
   let stderr = '';
-  child.stderr.on('data', chunk => { stderr += chunk; });
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
   t.after(async () => {
     await stopChild(child);
     await rm(dir, { recursive: true, force: true });

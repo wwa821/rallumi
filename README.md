@@ -10,6 +10,7 @@
 <p align="center">
   <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">Download for macOS</a></strong>
   &nbsp; · &nbsp; <a href="#get-started">Get started</a>
+  &nbsp; · &nbsp; <a href="#windows-experimental">Windows (experimental)</a>
   &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">Release notes</a>
 </p>
 
@@ -81,6 +82,37 @@ npm run check:panel
 Edit the shared interface in `service/public/`. The build bundles it into `plugins/rallumi/chat.html`.
 
 </details>
+
+## Windows (experimental)
+
+**Source builds only.** The release ZIP above is for macOS. Windows testing used Windows 11 x64 (build 26300), the native Store app (26.1218.14179.0) and its bundled Codex CLI. Local plugin installation must be allowed. See [Windows setup](Start%20Here.html#windows) or [简体中文](先看这里.html#windows).
+
+1. Check out the Windows changes, or select **Code → Download ZIP** on a branch containing `Install Rallumi.bat` and `Uninstall Rallumi.bat`. Extract the entire tree to a local drive. Keep the folder for uninstalling. The panel is prebuilt.
+2. Sign in to Codex, quit it completely, then double-click **Install Rallumi.bat** as your regular user. It looks for the Store CLI and checks for plugin support. Use Node.js 24+ with `node:sqlite`. If a compatible Node is missing from PATH, Windows PowerShell fetches a private Node.js 24.24.0 from nodejs.org and checks its pinned [SHA-256](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt) before use.
+3. Reopen Codex and look for **Rallumi** in the sidebar. The starter group has four agents. Try `@Coordinator Hello`. For `@Lead`, create a group and choose **Members → Add member** to add a member named `Lead` first. Real requests use your signed-in Codex account.
+
+**Missing sidebar entry?** Press **Win + R**, paste `codex://plugins/rallumi@rallumi-preview/app/rallumi_open` and press Enter. This requests the installed group chat directly.
+
+**What was tested.** After a desktop restart Codex reported the plugin ready. Opening the direct link started the service and Codex made repeated panel requests without errors. Group creation, membership and a Chinese mention were tested in a local host with a simulated reply. Sidebar visibility, linked conversations, live replies and history after a full desktop restart still need visual verification. ARM64 and WSL are untested.
+
+### Windows data and upgrades
+
+Open `%LOCALAPPDATA%\Rallumi Preview\` in Explorer. Quit Codex before upgrading or removing Rallumi. Running the new installer preserves `data\room.sqlite`, attachments, `workspace` and `connection`. Reinstall if a Store update changes the CLI path.
+
+Double-click **Uninstall Rallumi.bat**. Enter removes program files, the private runtime and logs, keeping the above data for reinstallation. To remove that data as well, type `DELETE ALL RALLUMI DATA` exactly. Any other nonempty input cancels. Linked Codex chats remain in Codex. If automatic removal fails, remove Rallumi and the `rallumi-preview` source in Codex.
+
+### Windows troubleshooting
+
+- **Blocked installer or checksum error.** Stop and confirm the source with the maintainer or IT. Keep SmartScreen, Defender, the firewall and execution policy in place. If PowerShell cannot run the runtime bootstrapper, use a verified [official Node.js](https://nodejs.org/en/download) 24+ on PATH. Never run a rejected download.
+- **Port in use.** The default is `127.0.0.1:4321`. Leave unrelated processes running. To use a free port, run the following in PowerShell from the extracted folder. Subsequent upgrades reuse the configured port.
+
+  ```powershell
+  $env:ROOM_PORT = '48727'
+  & '.\Install Rallumi.bat'
+  ```
+
+- **Cannot verify a listener or replace files.** Fully exit Codex, then retry. When Windows blocks process inspection, Rallumi stops the operation. Ask IT for help if the restriction persists.
+- **Paths and logs.** Local paths containing spaces and Chinese characters were tested. Keep the UTF-8 files intact. Check `logs\service.log` and `logs\plugin.log` under the data root. Logs rotate at about 2 MiB with two older copies. Review them for private details before sharing. Never share `connection` or the generated `.mcp.json`.
 
 ## License
 

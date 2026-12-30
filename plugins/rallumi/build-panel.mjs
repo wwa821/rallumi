@@ -10,9 +10,11 @@ const chatHtmlPath = path.join(pluginDir, 'chat.html');
 
 export function resolveEsbuild(explicit) {
   if (explicit) return explicit;
+  // Windows npm shims need a shell. Run the pinned native executable directly.
+  const local = process.platform === 'win32' ? `@esbuild/win32-${process.arch}/esbuild.exe` : '.bin/esbuild';
   const candidates = [
-    path.join(repoRoot, 'node_modules/.bin/esbuild'),
-    path.join(process.cwd(), 'node_modules/.bin/esbuild')
+    path.join(repoRoot, 'node_modules', local),
+    path.join(process.cwd(), 'node_modules', local)
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
@@ -58,7 +60,7 @@ export function bundlePanel({ publicDir = defaultPublicDir, esbuild } = {}) {
     '--minify',
     '--format=iife',
     '--log-level=error'
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', windowsHide: true });
   const transport = readFileSync(path.join(pluginDir, 'panel-transport.js'), 'utf8');
   const styleCss = read('style.css');
   const html = read('index.html')

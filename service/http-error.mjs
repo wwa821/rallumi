@@ -1,3 +1,5 @@
+import { logPath, redactSecrets } from './service-log.mjs';
+
 const unexpectedNames = new Set([
   'TypeError',
   'ReferenceError',
@@ -53,11 +55,11 @@ export function classifyHttpError(error) {
 export function logServerError(error, context = {}) {
   const detail = {
     method: context.method,
-    path: context.path,
+    path: logPath(context.path),
     name: error?.name,
     code: error?.code,
-    message: error?.message || String(error)
+    message: redactSecrets(error?.message || String(error))
   };
   console.error('Rallumi 服务内部错误', detail);
-  if (error?.stack) console.error(error.stack);
+  if (error?.stack) console.error(redactSecrets(error.stack));
 }

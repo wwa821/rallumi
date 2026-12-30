@@ -4,17 +4,21 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { portIsOpen, stopRallumiService } from './service/lifecycle.mjs';
+import { checkInstallPaths, installBase, installedPort } from './service/install-paths.mjs';
 
 const source = fileURLToPath(new URL('.', import.meta.url));
 const home = homedir();
-const base = path.join(home, 'Library', 'Application Support', 'Rallumi Preview');
+const windows = process.platform === 'win32';
+const base = installBase();
+if (windows) checkInstallPaths(base);
 const install = path.join(base, 'install');
 const tokenFile = path.join(base, 'connection');
 const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
 
 const codex = process.argv[2];
 if (!codex || !path.isAbsolute(codex)) throw Error('Missing local Codex path / 缺少本机 Codex 路径');
-const port = Number(process.env.ROOM_PORT || 4321);
+const previousPort = windows ? installedPort(base) : undefined;
+const port = Number(process.env.ROOM_PORT || previousPort || 4321);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid Rallumi port / 无效端口');
 
 const paths = {
@@ -25,8 +29,10 @@ const paths = {
   RALLUMI_TOKEN_FILE: tokenFile,
   CODEX_HOME: codexHome,
   HOME: home,
-  LANG: 'en_US.UTF-8',
-  PATH: process.env.PATH || '/usr/bin:/bin:/usr/sbin:/sbin'
+  ...(windows ? {
+    USERPROFILE: home, LOCALAPPDATA: process.env.LOCALAPPDATA, APPDATA: process.env.APPDATA,
+    SystemRoot: process.env.SystemRoot, PATH: process.env.PATH
+  } : { LANG: 'en_US.UTF-8', PATH: process.env.PATH || '/usr/bin:/bin:/usr/sbin:/sbin' })
 };
 for (const directory of [base, install, paths.ROOM_WORKSPACE, paths.ROOM_DATA]) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -39,14 +45,14 @@ if (!existsSync(tokenFile)) {
   }
 }
 const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : '';
-await stopRallumiService({
-  port: Number(paths.ROOM_PORT),
-  token,
-  hints: [install, path.join(install, 'service'), source, path.join(source, 'service')],
-  requireStopped: false
-});
-if (await portIsOpen(Number(paths.ROOM_PORT))) {
-  throw Error(`Port ${paths.ROOM_PORT} is in use. / 端口 ${paths.ROOM_PORT} 仍被占用，无法安全更新 Rallumi 安装文件`);
+for (const target of new Set([previousPort || port, port])) {
+  await stopRallumiService({
+    port: target, token,
+    hints: [install, path.join(install, 'service'), source, path.join(source, 'service')]
+  });
+  if (target === port && await portIsOpen(port)) {
+    throw Error(`Port ${port} is in use. / 端口 ${port} 仍被占用，无法安全更新 Rallumi 安装文件`);
+  }
 }
 
 function replaceInstalledDirectory(from, to) {

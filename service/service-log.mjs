@@ -29,6 +29,10 @@ export function resolvePluginLogPath(options = {}) {
   return path.join(resolveServiceLogDir(options), 'plugin.log');
 }
 
+export function logPath(route) {
+  return typeof route === 'string' ? redactSecrets(route.split(/[?#]/, 1)[0]) : undefined;
+}
+
 export function redactSecrets(text, secrets = []) {
   let out = String(text);
   for (const secret of secrets) {
@@ -39,6 +43,9 @@ export function redactSecrets(text, secrets = []) {
   out = out.replace(/(authorization\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+/gi, '$1[redacted]');
   out = out.replace(/(bearer\s+)[A-Za-z0-9._\-+/=]+/gi, '$1[redacted]');
   out = out.replace(/((?:set-)?cookie\s*[:=]\s*)[^\n]+/gi, '$1[redacted]');
+  // Errors and stack traces can contain native paths or file: URLs.
+  out = out.replace(/(?:[a-z]:[\\/]+Users[\\/]+|(?<![\w.-])\/Users\/)[^\\/\r\n"]+/gi, '[home]');
+  out = out.replace(/(\/api\/[\w-]+(?:\/[\w-]+)?)[?#][^\s"']*/g, '$1');
   return out;
 }
 

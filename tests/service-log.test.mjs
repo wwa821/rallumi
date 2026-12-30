@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   createServiceLogger, redactSecrets, resolveServiceLogPath
@@ -13,20 +13,18 @@ import {
   authorizedFetch, freePort, makeTempDir, repoRoot, spawnService, stopChild, waitFor, writeToken
 } from './helpers.mjs';
 
-const realLog = path.join(homedir(), 'Library', 'Application Support', 'Rallumi Preview', 'logs', 'service.log');
-
 test('installed layout writes logs beside the Rallumi data directory', () => {
-  const dataDir = path.join('/tmp', 'Rallumi Preview', 'data');
+  const dataDir = path.join(tmpdir(), 'Rallumi Preview', 'data');
   assert.equal(
-    resolveServiceLogPath({ dataDir, serviceRoot: '/unused' }),
-    path.join('/tmp', 'Rallumi Preview', 'logs', 'service.log')
+    resolveServiceLogPath({ dataDir, logDir: '' }),
+    path.join(tmpdir(), 'Rallumi Preview', 'logs', 'service.log')
   );
 });
 
 test('custom ROOM_DATA keeps logs inside that directory', () => {
-  const dataDir = path.join('/tmp', 'rallumi-custom-data');
+  const dataDir = path.join(tmpdir(), 'rallumi-custom-data');
   assert.equal(
-    resolveServiceLogPath({ dataDir, serviceRoot: '/unused' }),
+    resolveServiceLogPath({ dataDir, logDir: '' }),
     path.join(dataDir, 'logs', 'service.log')
   );
 });
@@ -84,7 +82,8 @@ test('service writes a timestamped startup log without secrets', async () => {
     assert.match(log, /Agent 群聊 /);
     assert.equal(log.includes(token), false);
     assert.equal(log.toLowerCase().includes('bearer ' + token), false);
-    assert.equal(existsSync(realLog), false);
+    const support = process.platform === 'win32' ? data : path.join(data, 'Library', 'Application Support');
+    assert.equal(existsSync(path.join(support, 'Rallumi Preview', 'logs', 'service.log')), false);
   } finally {
     await stopChild(child);
   }
@@ -104,7 +103,8 @@ test('unwritable log directory does not crash the service', async () => {
       ROOM_WORKSPACE: dir,
       RALLUMI_TOKEN_FILE: tokenFile,
       RALLUMI_LOG_DIR: blocked,
-      ROOM_CODEX: '/usr/bin/false'
+      CODEX_HOME: path.join(dir, '.codex'),
+      ROOM_CODEX: path.join(dir, 'unavailable-codex')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -124,11 +124,14 @@ test('unwritable log directory does not crash the service', async () => {
   }
 });
 
-test('read-only log directory does not crash the service', async () => {
+test('a read-only log destination does not crash the service', async () => {
   const dir = await makeTempDir();
   const logDir = path.join(dir, 'logs');
   await mkdir(logDir, { recursive: true });
-  await chmod(logDir, 0o500);
+  // Windows implements chmod's read-only bit on files, not directories.
+  const readOnly = process.platform === 'win32' ? path.join(logDir, 'service.log') : logDir;
+  if (readOnly !== logDir) await writeFile(readOnly, 'untouched');
+  await chmod(readOnly, 0o500);
   const { token, tokenFile } = await writeToken(dir);
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(repoRoot, 'service/server.mjs')], {
@@ -139,7 +142,8 @@ test('read-only log directory does not crash the service', async () => {
       ROOM_WORKSPACE: dir,
       RALLUMI_TOKEN_FILE: tokenFile,
       RALLUMI_LOG_DIR: logDir,
-      ROOM_CODEX: '/usr/bin/false'
+      CODEX_HOME: path.join(dir, '.codex'),
+      ROOM_CODEX: path.join(dir, 'unavailable-codex')
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -151,8 +155,9 @@ test('read-only log directory does not crash the service', async () => {
     });
     assert.equal(ready, true);
     assert.equal(child.exitCode, null);
+    if (readOnly !== logDir) assert.equal(await readFile(readOnly, 'utf8'), 'untouched');
   } finally {
-    await chmod(logDir, 0o700).catch(() => {});
+    await chmod(readOnly, 0o700).catch(() => {});
     await stopChild(child);
   }
 });

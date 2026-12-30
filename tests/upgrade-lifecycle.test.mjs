@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
-import path from 'node:path';
+import { previousService } from './previous-service.mjs';
 import { identityMatches, loadServiceIdentity } from '../service/identity.mjs';
 import {
   ensureCurrentService, inspectRunningService, looksLikeRallumiService,
@@ -10,7 +9,7 @@ import {
 } from '../service/lifecycle.mjs';
 import {
   authorizedFetch, freePort, makeTempDir, pluginJson, repoRoot, serviceRoot,
-  spawnService, stopChild, trackChild, waitFor, writeToken
+  spawnService, stopChild, waitFor, writeToken
 } from './helpers.mjs';
 
 function listen(server, port) {
@@ -49,7 +48,7 @@ test('health reports version and build identity', async () => {
   }
 });
 
-test('matching healthy service is reused and a mismatched service is replaced', async () => {
+test('matching healthy service is reused and a mismatched service is replaced', async t => {
   const dir = await makeTempDir();
   const { token, tokenFile } = await writeToken(dir);
   const port = await freePort();
@@ -77,32 +76,7 @@ test('matching healthy service is reused and a mismatched service is replaced', 
     await stopChild(current);
     await waitFor(async () => !(await portIsOpen(port)));
 
-    const stale = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
-      import http from 'node:http';
-      const token = ${JSON.stringify(token)};
-      const server = http.createServer((req, res) => {
-        if (req.headers.authorization !== 'Bearer ' + token) {
-          res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'unauthorized' }));
-          return;
-        }
-        if (req.method === 'GET' && req.url === '/api/health') {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ app: 'rallumi-preview' }));
-          return;
-        }
-        if (req.method === 'POST' && req.url === '/api/shutdown') {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-          server.close(() => process.exit(0));
-          return;
-        }
-        res.writeHead(404);
-        res.end();
-      });
-      server.listen(${port}, '127.0.0.1');
-    `, path.join(serviceRoot, 'server.mjs')], { stdio: ['ignore', 'ignore', 'ignore'] }));
-    children.push(stale);
+    const stale = await previousService(t, dir, 'stale', { ROOM_PORT: String(port), RALLUMI_TOKEN_FILE: tokenFile });
     const staleReady = await waitFor(async () => (await readHealth({ origin, token })).ok);
     assert.equal(staleReady, true);
     const staleState = await inspectRunningService({ origin, token, expected });
@@ -110,7 +84,7 @@ test('matching healthy service is reused and a mismatched service is replaced', 
 
     const replaced = await ensureCurrentService({
       origin, port, token, expected,
-      hints: [serviceRoot, repoRoot],
+      hints: [serviceRoot, repoRoot, stale.root],
       start: async () => {
         starts += 1;
         current = spawnService({ port, dataDir: dir, tokenFile, workspace: dir });
@@ -164,7 +138,9 @@ test('upgrade shutdown stops an authenticated Rallumi service and leaves unrelat
   }
 
   const unrelatedPort = await freePort();
+  let receivedAuth = false;
   const unrelated = http.createServer((req, res) => {
+    receivedAuth ||= !!req.headers.authorization;
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('not rallumi');
   });
@@ -178,7 +154,8 @@ test('upgrade shutdown stops an authenticated Rallumi service and leaves unrelat
     });
     assert.equal(result.stopped, false);
     assert.equal(await portIsOpen(unrelatedPort), true);
-    const probe = await readHealth({ origin: 'http://127.0.0.1:' + unrelatedPort, token });
+    if (process.platform === 'win32') assert.equal(receivedAuth, false);
+    const probe = await readHealth({ origin: 'http://127.0.0.1:' + unrelatedPort });
     assert.equal(probe.ok, false);
   } finally {
     await closeServer(unrelated);
@@ -193,42 +170,11 @@ test('process command matching only accepts the Rallumi node service', () => {
   assert.equal(looksLikeRallumiService('/opt/homebrew/bin/node /tmp/rallumi/service/server.mjs', ['/tmp/rallumi']), true);
 });
 
-test('legacy service without shutdown can still be stopped by verified pid', async () => {
+test('legacy service without shutdown can still be stopped by verified pid', async t => {
   const dir = await makeTempDir();
-  const { token } = await writeToken(dir);
+  const { token, tokenFile } = await writeToken(dir);
   const port = await freePort();
-  const origin = 'http://127.0.0.1:' + port;
-  const script = `
-    import http from 'node:http';
-    const token = ${JSON.stringify(token)};
-    const server = http.createServer((req, res) => {
-      if (req.headers.authorization !== 'Bearer ' + token) {
-        res.writeHead(401); res.end(); return;
-      }
-      if (req.url === '/api/health') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ app: 'rallumi-preview' }));
-        return;
-      }
-      res.writeHead(404); res.end();
-    });
-    server.listen(${port}, '127.0.0.1');
-    process.stdin.resume();
-  `;
-  const child = trackChild(spawn(process.execPath, ['--input-type=module', '-e', script, path.join(serviceRoot, 'server.mjs')], {
-    stdio: ['pipe', 'ignore', 'ignore']
-  }));
-  try {
-    const ready = await waitFor(async () => (await readHealth({ origin, token })).ok);
-    assert.equal(ready, true);
-    await stopRallumiService({
-      port,
-      token,
-      hints: [serviceRoot],
-      requireStopped: true
-    });
-    assert.equal(await portIsOpen(port), false);
-  } finally {
-    await stopChild(child);
-  }
+  const { root } = await previousService(t, dir, 'legacy', { ROOM_PORT: String(port), RALLUMI_TOKEN_FILE: tokenFile });
+  await stopRallumiService({ port, token, hints: [root], requireStopped: true });
+  assert.equal(await portIsOpen(port), false);
 });

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { version } from './version.mjs';
 
@@ -7,7 +8,11 @@ export class Codex {
   serial = 0;
   async connect() {
     if (this.ready) return this.ready;
-    const child = spawn(process.env.ROOM_CODEX || 'codex', ['app-server', '--listen', 'stdio://'], {stdio:['pipe','pipe','inherit']});
+    const cli = process.env.ROOM_CODEX || 'codex';
+    const script = path.isAbsolute(cli) && /\.m?js$/i.test(cli);
+    const args = ['app-server', '--listen', 'stdio://'];
+    if (script) args.unshift(cli);
+    const child = spawn(script ? process.execPath : cli, args, {stdio:['pipe','pipe','inherit'], windowsHide:true});
     this.child = child;
     const lost = err => {
       if (this.child !== child) return;

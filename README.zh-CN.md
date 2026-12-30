@@ -10,6 +10,7 @@
 <p align="center">
   <strong><a href="https://github.com/wwa821/rallumi/releases/download/v0.4.1/Rallumi-Preview-macOS.zip">下载 macOS 版</a></strong>
   &nbsp; · &nbsp; <a href="#快速开始">快速开始</a>
+  &nbsp; · &nbsp; <a href="#windows">Windows 实验版</a>
   &nbsp; · &nbsp; <a href="https://github.com/wwa821/rallumi/releases/tag/v0.4.1">更新日志</a>
 </p>
 
@@ -81,6 +82,37 @@ npm run check:panel
 在 `service/public/` 中编辑共享前端代码，构建后会打包到 `plugins/rallumi/chat.html`。
 
 </details>
+
+## Windows
+
+**实验版仅提供源码。** 上方的发行包适用于 macOS。已测试的环境为 Windows 11 x64（内部版本 26300）、商店版 Codex（26.1218.14179.0）和随附的 CLI。需要允许安装本地插件。另见[中文安装说明](先看这里.html#windows)。
+
+1. 在包含 `Install Rallumi.bat` 和 `Uninstall Rallumi.bat` 的分支上选择 **Code → Download ZIP**，或直接使用该分支的源码。完整解压到本机磁盘，保留文件夹以便卸载。面板已构建好。
+2. 登录 Codex 后完全退出，以普通用户双击 **Install Rallumi.bat**。安装程序会查找商店版 CLI 并检查插件支持。需要支持 `node:sqlite` 的 Node.js 24 或更高版本。若 PATH 中没有兼容版本，Windows PowerShell 会从 nodejs.org 下载专用的 Node.js 24.24.0，并核对预置的 [SHA-256](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)。
+3. 重新打开 Codex，在侧栏查找 **Rallumi**。初始群有四位成员，可以试发 `@Coordinator 你好`。如需使用 `@Lead`，请先新建群聊，在「群成员 → 添加成员」中添加名为 `Lead` 的成员。真实任务使用你登录的 Codex 账号。
+
+**找不到侧栏入口？** 按 **Win + R**，粘贴 `codex://plugins/rallumi@rallumi-preview/app/rallumi_open` 并回车，直接请求打开已安装的群聊面板。
+
+**验证范围。** Codex 重启后已报告插件就绪。使用直达链接后服务启动，面板连续请求未报错。本地测试宿主已验证建群、添加成员、中文提及与模拟回复。侧栏实际显示、原有会话绑定、真实回复、桌面重启后的历史记录、ARM64 和 WSL 仍待验证。
+
+### 数据、升级和卸载
+
+在资源管理器中打开 `%LOCALAPPDATA%\Rallumi Preview\`。升级或卸载前请完全退出 Codex。重新运行安装程序会保留 `data\room.sqlite`、附件、`workspace` 和 `connection`。如果商店更新改变了 CLI 位置，请重新安装。
+
+双击 **Uninstall Rallumi.bat**。直接回车将移除程序、专用运行时和日志，保留上述数据。只有准确输入 `DELETE ALL RALLUMI DATA` 才会同时删除数据。其他非空输入会取消卸载。关联的 Codex 对话会保留。自动移除失败时，可在 Codex 中手动移除插件和 `rallumi-preview` 来源。
+
+### Windows 故障排查
+
+- **安装被拦截或校验失败。** 停止安装，向维护者或 IT 核对来源。保留 SmartScreen、Defender、防火墙和执行策略。若 PowerShell 无法运行引导脚本，可将已校验的[官方 Node.js](https://nodejs.org/en/download) 24 或更高版本加入 PATH。切勿运行校验失败的文件。
+- **端口冲突。** 默认地址为 `127.0.0.1:4321`。保留其他进程，在解压目录的 PowerShell 中指定空闲端口并安装。后续升级会沿用该端口。
+
+  ```powershell
+  $env:ROOM_PORT = '48727'
+  & '.\Install Rallumi.bat'
+  ```
+
+- **无法核实端口或替换文件。** 完全退出 Codex 后重试。若 Windows 禁止检查进程，安装程序会停止。限制持续时请联系 IT。
+- **路径与日志。** 已验证含中文和空格的本地路径。请保留原始 UTF-8 文件。数据目录内的 `logs\service.log` 和 `logs\plugin.log` 约每 2 MiB 轮转一次，各保留两份旧日志。分享前请移除隐私信息，不要分享 `connection` 或生成的 `.mcp.json`。
 
 ## 许可证
 

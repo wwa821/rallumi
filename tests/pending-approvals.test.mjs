@@ -1,20 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod } from 'node:fs/promises';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listOpenFiles, startService, waitFor } from './helpers.mjs';
+import { sqliteHandles, startService, waitFor } from './helpers.mjs';
 
 const fakeCodex = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
-await chmod(fakeCodex, 0o755);
 
 function groupById(snapshot, id) {
   return snapshot.groups.find(group => group.id === id);
-}
-
-async function sqliteHandles(pid) {
-  const listed = await listOpenFiles(pid);
-  return listed.split('\n').filter(line => line.includes('room.sqlite')).length;
 }
 
 async function openWaitingGroup(service, name = 'WaitingGroup') {
@@ -89,12 +81,12 @@ test('snapshot lists pending approval counts only for already open rooms', async
   assert.equal(created.response.status, 201);
   const unopenedId = created.json.id;
 
-  const beforeOpen = await sqliteHandles(service.child.pid);
+  const beforeOpen = await sqliteHandles(service.child);
   const listed = await service.request('/api/state?room=1');
   assert.equal(listed.response.status, 200);
   assert.equal(groupById(listed.json, 1).pendingApprovals, 0);
   assert.equal(groupById(listed.json, unopenedId).pendingApprovals, 0);
-  assert.equal(await sqliteHandles(service.child.pid), beforeOpen);
+  assert.equal(await sqliteHandles(service.child), beforeOpen);
 
   const roomId = await openWaitingGroup(service, 'CountedGroup');
   await requestApproval(service, roomId);

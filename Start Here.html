@@ -24,8 +24,10 @@
   <a href="先看这里.html" lang="zh-CN">简体中文</a>
   <header>
     <img src="plugins/rallumi/assets/rallumi-symbol.png" alt="">
-    <div><h1>Install Rallumi</h1><p class="muted">macOS preview</p></div>
+    <div><h1>Install Rallumi</h1><p class="muted">macOS preview · Windows experimental</p></div>
   </header>
+  <a href="#windows">Go to Windows instructions</a>
+  <h2>macOS preview</h2>
   <ol>
     <li>Install and sign in to the Codex desktop app.</li>
     <li>Unzip the download, double-click <code>Install Rallumi.command</code>, and wait for “Installation complete.” The installer downloads Node.js from nodejs.org if needed.</li>
@@ -43,6 +45,22 @@
   <h2>Uninstall</h2>
   <p>Run <code>Uninstall Rallumi.command</code>. If macOS blocks it, right-click the file and choose <strong>Open</strong>. The uninstaller removes program files, the bundled Node runtime, and logs. Group data is kept unless you choose to delete it. To delete groups, messages, attachments, workspace files, and the local connection token, type <code>DELETE ALL RALLUMI DATA</code> when asked.</p>
   <p>If Codex is missing, remove the Rallumi plugin and the <code>rallumi-preview</code> source in Codex yourself. Reinstall later with <code>Install Rallumi.command</code> to reuse kept data.</p>
+  <hr>
+  <h2 id="windows">Windows · Experimental</h2>
+  <p>For testers using native Windows 11 x64, the Codex desktop app with local plugins enabled, and Node.js 24 or later. No Windows release is published. The macOS ZIP is for Macs only.</p>
+  <ol>
+    <li>Use a trusted checkout or extracted source ZIP that includes both <code>.bat</code> files. Keep all folders together on a local drive. Sign in to Codex, then quit it completely.</li>
+    <li>Double-click <code>Install Rallumi.bat</code> as your regular user. Without a compatible Node on PATH, Windows PowerShell downloads a private Node.js 24.24.0 from nodejs.org and checks its SHA-256 before running it.</li>
+    <li>Reopen Codex and look for Rallumi in the sidebar. Try <code>@Coordinator Hello</code> in the starter group, or create a new group, choose <strong>Members → Add member</strong>, add <code>Lead</code> and send <code>@Lead Hello</code>. Real tasks use your signed-in Codex account.</li>
+  </ol>
+  <p><strong>Missing sidebar entry?</strong> Press <strong>Win + R</strong>, paste <code>codex://plugins/rallumi@rallumi-preview/app/rallumi_open</code> and press Enter to request the installed group chat directly.</p>
+  <p><strong>What was tested</strong> · Codex reported the plugin ready after restart. The direct link started the service and Codex made repeated panel requests without errors. A local host showed a simulated reply to a Chinese message. Sidebar visibility, linked conversations, live replies, history after desktop restart, ARM64 and WSL remain unverified.</p>
+  <h2>Windows data and updates</h2>
+  <p>Open <code>%LOCALAPPDATA%\Rallumi Preview</code> in Explorer. Quit Codex before upgrading or uninstalling. Rerun the new installer to keep existing data or refresh the CLI path after a Store update. If a file is busy, close Codex and retry.</p>
+  <p>Double-click <code>Uninstall Rallumi.bat</code>. Enter keeps <code>data</code> (including attachments), <code>workspace</code> and <code>connection</code>. Type <code>DELETE ALL RALLUMI DATA</code> to remove those too. Other nonempty text cancels. Linked Codex conversations remain. If needed, remove the Rallumi plugin and the <code>rallumi-preview</code> source in Codex.</p>
+  <h2>Windows troubleshooting</h2>
+  <p>If SmartScreen, Defender or a policy blocks installation, stop and check the source with the maintainer or IT. Leave protections on. If the PowerShell step is blocked or a checksum fails, do not run the rejected file. Use a verified <a href="https://nodejs.org/en/download">official Node.js</a> 24+ on PATH and retry.</p>
+  <p>For a conflict on <code>127.0.0.1:4321</code>, leave other apps running. In PowerShell in the extracted folder, set <code>$env:ROOM_PORT = '48727'</code> to a free port and run <code>&amp; '.\Install Rallumi.bat'</code>. Check <code>logs\service.log</code> and <code>logs\plugin.log</code> under the data root. Never share <code>connection</code>. Redact paths and private details. Chinese and spaced local paths were tested. Keep the original UTF-8 files and use a UTF-8 console.</p>
 </main>
 </body>
 </html>

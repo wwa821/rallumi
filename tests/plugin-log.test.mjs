@@ -15,6 +15,7 @@ import { createServiceLogger } from '../service/service-log.mjs';
 import {
   freePort, isSafePid, makeTempDir, portIsListening, repoRoot, signalPid, stopChild, trackChild, waitFor, writeToken
 } from './helpers.mjs';
+import { previousService } from './previous-service.mjs';
 
 const execFileAsync = promisify(execFile);
 const realPluginLog = path.join(homedir(), 'Library', 'Application Support', 'Rallumi Preview', 'logs', 'plugin.log');
@@ -57,8 +58,8 @@ async function stopPlugin(plugin) {
 }
 
 
-function spawnPlugin(env) {
-  const child = trackChild(spawn(process.execPath, [path.join(repoRoot, 'plugins/rallumi/server.mjs')], {
+function spawnPlugin(env, entry = path.join(repoRoot, 'plugins/rallumi/server.mjs')) {
+  const child = trackChild(spawn(process.execPath, [entry], {
     env, stdio: ['pipe', 'pipe', 'pipe']
   }));
   let stderr = '';
@@ -86,7 +87,8 @@ async function pluginEnv(dir, extras = {}) {
       ROOM_PORT: String(port),
       RALLUMI_TOKEN_FILE: tokenFile,
       RALLUMI_LOG_DIR: logs,
-      ROOM_CODEX: extras.codex || process.env.ROOM_CODEX || 'codex',
+      CODEX_HOME: path.join(dir, '.codex'),
+      ROOM_CODEX: extras.codex || path.join(dir, 'unavailable-codex'),
       ...extras.env
     }
   };
@@ -101,10 +103,10 @@ async function chatRequest(plugin, id) {
 }
 
 test('installed layout writes plugin logs beside the Rallumi data directory', () => {
-  const dataDir = path.join('/tmp', 'Rallumi Preview', 'data');
+  const dataDir = path.join(tmpdir(), 'Rallumi Preview', 'data');
   assert.equal(
     pluginLogPath({ dataDir, serviceRoot: '/unused' }),
-    path.join('/tmp', 'Rallumi Preview', 'logs', 'plugin.log')
+    path.join(tmpdir(), 'Rallumi Preview', 'logs', 'plugin.log')
   );
 });
 
@@ -235,46 +237,8 @@ test('plugin process records relay and start failures without changing Codex rep
 test('plugin records replacement of an outdated local service', { timeout: 30000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-stale-');
   const setup = await pluginEnv(dir);
-  const stale = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
-    import http from 'node:http';
-    const token = ${JSON.stringify(setup.token)};
-    const server = http.createServer((req, res) => {
-      if (req.headers.authorization !== 'Bearer ' + token) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'unauthorized' }));
-        return;
-      }
-      if (req.method === 'GET' && req.url === '/api/health') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ app: 'rallumi-preview' }));
-        return;
-      }
-      if (req.method === 'POST' && req.url === '/api/shutdown') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-        server.close(() => process.exit(0));
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-    server.listen(${setup.port}, '127.0.0.1');
-  `, path.join(repoRoot, 'service/server.mjs')], { stdio: ['ignore', 'ignore', 'ignore'] }));
-  t.after(() => stopChild(stale));
-
-  const staleReady = await waitFor(async () => {
-    try {
-      const response = await fetch('http://127.0.0.1:' + setup.port + '/api/health', {
-        headers: { Authorization: 'Bearer ' + setup.token },
-        signal: AbortSignal.timeout(300)
-      });
-      return response.ok;
-    } catch {
-      return false;
-    }
-  });
-  assert.equal(staleReady, true);
-  const plugin = spawnPlugin(setup.env);
+  const stale = await previousService(t, dir, 'stale', setup.env);
+  const plugin = spawnPlugin(setup.env, stale.plugin);
   t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
@@ -289,18 +253,9 @@ test('plugin records replacement of an outdated local service', { timeout: 30000
 test('plugin records recovery of a hung local service', { timeout: 60000 }, async t => {
   const dir = await makeTempDir('rallumi-plugin-hung-');
   const setup = await pluginEnv(dir);
-  const hung = trackChild(spawn(process.execPath, ['--input-type=module', '-e', `
-    import http from 'node:http';
-    const server = http.createServer(() => {});
-    server.listen(${setup.port}, '127.0.0.1');
-  `, path.join(repoRoot, 'service/server.mjs')], {
-    env: setup.env, stdio: ['ignore', 'ignore', 'ignore']
-  }));
-  t.after(() => stopChild(hung));
-  const listening = await waitFor(() => portIsListening(setup.port), { timeoutMs: 8000 });
-  assert.equal(listening, true, 'hung-service fixture did not start listening');
+  const { child: hung, plugin: entry } = await previousService(t, dir, 'hung', setup.env);
   assert.equal(isSafePid(hung.pid), true, 'hung listener pid must be a positive integer');
-  const plugin = spawnPlugin(setup.env);
+  const plugin = spawnPlugin(setup.env, entry);
   t.after(() => stopPlugin(plugin));
   rpc(plugin, 'initialize', { protocolVersion: '2025-11-25' }, 1);
   await waitForId(plugin, 1, 5000);
@@ -353,6 +308,11 @@ test('plugin records an unexpected local service exit', { timeout: 30000 }, asyn
     }
   });
   assert.equal(logged, true);
+  const recovered = await chatRequest(plugin, 3);
+  assert.equal(recovered.result._meta.status, 200, plugin.stderrText());
+  plugin.stdin.end();
+  assert.equal(await waitFor(() => plugin.exitCode != null), true);
+  assert.equal(await portIsListening(setup.port), false);
   const log = await readFile(path.join(setup.logs, 'plugin.log'), 'utf8');
   assert.match(log, /service_exit/);
   assert.equal(log.includes(setup.token), false);

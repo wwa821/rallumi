@@ -32,3 +32,33 @@ jobs:
           node --check scripts/sync-version.mjs
           bash -n scripts/run-ci-tests.sh
           find service plugins scripts tests -name '*.mjs' -print0 | xargs -0 -n1 node --check
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:panel
+      - run: npm test
+      - run: npm run check:panel
+      - name: Check for stale generated files
+        run: git diff --exit-code --stat -- plugins/rallumi/chat.html plugins/rallumi/.codex-plugin/plugin.json plugins/rallumi/panel-transport.js
+      - name: Syntax-check Windows installers without running them
+        shell: powershell
+        run: |
+          foreach ($script in 'setup.mjs', 'uninstall.mjs', 'scripts/windows.mjs') {
+            node --check $script
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $file = (Resolve-Path -LiteralPath 'scripts/runtime.ps1').Path
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
+          if ($errors) { throw ($errors -join [Environment]::NewLine) }
